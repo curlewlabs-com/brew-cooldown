@@ -155,9 +155,12 @@ Homebrew tags, logs the selected release and uses GitHub CLI credentials or
 `HOMEBREW_GITHUB_API_TOKEN` to check ancestry when local history is incomplete.
 Set a deadline for the decision step. Retry a deadline expiry or an error
 event with `retryable: true` through the scheduler. Upstream request errors
-report a failure category without copying subprocess diagnostics. Use a
-standard Homebrew checkout: the reader refuses
-history overrides, hidden index entries and split indexes.
+report a failure category without copying subprocess diagnostics. On GitHub
+throttling, honor the timing fields present before retrying. `retry_at` is a
+Unix timestamp and `retry_after_seconds` is a delay. Increase the delay on
+repeated throttles and stop when the scheduler's retry budget is spent. Use a
+standard Homebrew checkout: the reader refuses history overrides, hidden
+index entries and split indexes.
 
 The scheduler owns the native update, including whether to use mirrors or
 refresh third-party taps. On `update`, verify that the effective native remote

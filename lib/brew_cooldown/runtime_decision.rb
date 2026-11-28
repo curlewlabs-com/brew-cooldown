@@ -3,6 +3,7 @@
 require "open3"
 require "optparse"
 require_relative "event_log"
+require_relative "github_comparison_response"
 require_relative "homebrew_checkout"
 
 module BrewCooldown
@@ -13,13 +14,16 @@ module BrewCooldown
     UPSTREAM = "https://github.com/Homebrew/brew"
 
     class UpstreamError < Executor::Refused
-      attr_reader :retryable
+      attr_reader :retryable, :retry_timing
 
-      def initialize(operation, diagnostic)
-        http = diagnostic[/(?:\bHTTP\s+|returned error:\s+)([45]\d\d)\b/i, 1]
+      def initialize(operation, diagnostic, http: nil, retry_timing: {})
+        @retry_timing = retry_timing
+        # gh can fail while streaming the body after successful headers.
+        http = nil unless http&.match?(/\A[45]\d\d\z/)
+        http ||= diagnostic[/(?:\bHTTP\s+|returned error:\s+)([45]\d\d)\b/i, 1]
         if http
           cause = "HTTP #{http}"
-          @retryable = http == "429" || http.start_with?("5")
+          @retryable = !retry_timing.empty? || http == "429" || http.start_with?("5")
         elsif diagnostic.match?(/timed? out|timeout/i)
           cause = "connection timed out"
           @retryable = true
@@ -59,7 +63,7 @@ module BrewCooldown
     rescue StandardError => e
       event = { operation: "runtime_decision", status: "error", error: e.message,
                 error_class: e.class.name, backtrace: e.backtrace }
-      event[:retryable] = e.retryable if e.is_a?(UpstreamError)
+      event.merge!(e.retry_timing, retryable: e.retryable) if e.is_a?(UpstreamError)
       log.call(**event)
       1
     end
@@ -130,16 +134,24 @@ module BrewCooldown
     # An older checkout may not hold the qualified object yet. The same
     # upstream comparison used to propose qualification avoids a local fetch.
     def upstream_ancestor?(current, qualified)
-      environment = { "LC_ALL" => "C" }
+      environment = { "LC_ALL" => "C", "NO_COLOR" => "1", "CLICOLOR_FORCE" => nil, "GH_FORCE_TTY" => nil }
       if ENV["GH_TOKEN"].to_s.empty? && ENV["GITHUB_TOKEN"].to_s.empty? && ENV["HOMEBREW_GITHUB_API_TOKEN"]
         environment["GH_TOKEN"] = ENV["HOMEBREW_GITHUB_API_TOKEN"]
       end
       path = "repos/Homebrew/brew/compare/#{current}...#{qualified}"
-      relation, diagnostic, status = Open3.capture3(environment, "gh", "api", "--hostname", "github.com", path,
-                                                    "--jq", ".status")
-      raise UpstreamError.new("Official Homebrew ancestry unavailable", diagnostic.scrub) unless status.success?
+      output, diagnostic, status = Open3.capture3(environment, "gh", "api", "--hostname", "github.com", "--include",
+                                                  path, "--jq", ".status")
+      response = GitHubComparisonResponse.new(output)
+      unless status.success?
+        timing = response.retry_timing
+        http = response.code
+        # Bare 403 headers cannot rule out a throttle when the body read fails.
+        http = nil if http == "403" && timing.empty? && response.relation.empty?
+        raise UpstreamError.new("Official Homebrew ancestry unavailable", diagnostic.scrub,
+                                http: http, retry_timing: timing)
+      end
 
-      relation = relation.strip
+      relation = response.relation
       return true if relation == "ahead"
       return false if %w[behind diverged identical].include?(relation)
 
