@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
+require "json"
 require "open3"
 require "tmpdir"
+require_relative "../../lib/brew_cooldown/runtime_decision"
 
 def git(directory, *arguments)
   output, status = Open3.capture2e("git", "-C", directory, "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
@@ -59,12 +61,21 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   qualified = release(upstream, "7.0.9")
   git(root, "clone", "--quiet", upstream, checkout)
 
-  expect_decision("update", decide(checkout, upstream, qualified))
+  result = decide(checkout, upstream, qualified)
+  expect_decision("update", result)
+  evidence = result.fetch(1).lines.map { |line| JSON.parse(line) }.find { |event| event["phase"] == "assessed" }
+  unless evidence && evidence.values_at("latest_release", "latest_commit") == ["7.0.9", qualified]
+    raise "Decision omitted the official release tag and peeled commit: #{evidence.inspect}"
+  end
+
   git(checkout, "checkout", "--quiet", "--detach", ancestor)
   expect_decision("update", decide(checkout, upstream, qualified))
   expect_refusal("Inspect the resulting checkout", decide(checkout, upstream, qualified, arguments: ["--verify"]))
   git(checkout, "checkout", "--quiet", "--detach", qualified)
-  expect_decision("keep", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  unavailable = File.join(root, "unavailable-upstream")
+  expect_decision("keep", decide(checkout, unavailable, qualified, arguments: ["--verify"]))
+  diagnostic = expect_refusal("release refs unavailable", decide(checkout, unavailable, qualified))
+  raise "Missing upstream was marked retryable" unless JSON.parse(diagnostic).fetch("retryable") == false
 
   # A checkout cloned before qualification can rely on upstream ancestry
   # without fetching the missing qualified object into its repository.
@@ -126,6 +137,43 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   expect_refusal("replacement refs", decide(checkout, upstream, qualified, arguments: ["--verify"]))
   git(checkout, "replace", "-d", qualified)
 
+  # A clean rebase pause is still a pending operation.
+  _, status = Open3.capture2e("git", "-C", checkout, "rebase", "--exec", "false", ancestor)
+  paused = File.directory?(File.join(checkout, ".git", "rebase-merge"))
+  raise "Fixture did not pause a rebase" if status.success? || !paused
+  raise "Fixture was not clean during rebase" unless git(checkout, "status", "--porcelain").empty?
+
+  expect_refusal("unfinished Git operation", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  git(checkout, "rebase", "--abort")
+
+  # Worktree verification needs the real executable bit, even when the local
+  # Git configuration ignores mode changes.
+  brew = File.join(checkout, "brew.sh")
+  git(checkout, "config", "core.fileMode", "false")
+  File.chmod(0o755, brew)
+  expect_refusal("local changes", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  File.chmod(0o644, brew)
+
+  # A clean filter runs during ordinary status on a modified tracked file.
+  attributes = File.join(checkout, ".git/info/attributes")
+  marker = File.join(checkout, ".git/runtime-test-clean-ran")
+  File.write(attributes, "brew.sh filter=runtime-test\n")
+  git(checkout, "config", "filter.runtime-test.clean", "touch .git/runtime-test-clean-ran && cat")
+  File.write(brew, "changed\n")
+  expect_refusal("local changes", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  raise "Decision invoked a clean filter" if File.exist?(marker)
+
+  git(checkout, "status", "--porcelain")
+  raise "Fixture did not exercise a clean filter" unless File.exist?(marker)
+
+  File.unlink(attributes)
+  git(checkout, "restore", "brew.sh")
+
+  # Status can enter a submodule with its own executable filter settings.
+  git(checkout, "update-index", "--add", "--cacheinfo", "160000,#{qualified},local-submodule")
+  expect_refusal("containing submodules", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  git(checkout, "update-index", "--force-remove", "local-submodule")
+
   # Git refreshes the backing index's mtime even without optional locks.
   git(checkout, "update-index", "--split-index")
   shared_index = Dir.glob(File.join(checkout, ".git", "sharedindex.*")).fetch(0)
@@ -134,6 +182,15 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   expect_refusal("split index", decide(checkout, upstream, qualified, arguments: ["--verify"]))
   raise "Decision touched the shared index" unless File.mtime(shared_index) == old
 end
+
+# Scheduler retry hints expose the failure class without logging proxy or
+# credential details from the child process.
+error_class = BrewCooldown::RuntimeDecision::UpstreamError
+transient = error_class.new("lookup", "sensitive detail: The requested URL returned error: 503")
+terminal = error_class.new("lookup", "sensitive detail: gh failed (HTTP 401)")
+raise "Transient upstream failure was not retryable" unless transient.retryable
+raise "Upstream failure logged raw diagnostics" unless transient.message == "lookup: HTTP 503"
+raise "Terminal upstream failure was marked retryable" if terminal.retryable
 
 launcher = File.expand_path("../../bin/brew-cooldown", __dir__)
 help, status = Open3.capture2e({ "HOMEBREW_BREW_FILE" => "/dev/null" }, launcher, "runtime-decision", "--help")

@@ -153,8 +153,10 @@ or `update` to run the native update first. Exit one leaves stdout empty and
 reports the reason in a JSON event on stderr. The command reads the official
 Homebrew tags, logs the selected release and uses GitHub CLI credentials or
 `HOMEBREW_GITHUB_API_TOKEN` to check ancestry when local history is incomplete.
-Set a deadline for the decision step and retry transient upstream read failures
-through the scheduler. Use a standard Homebrew checkout: the reader refuses
+Set a deadline for the decision step. Retry a deadline expiry or an error
+event with `retryable: true` through the scheduler. Upstream request errors
+report a failure category without copying subprocess diagnostics. Use a
+standard Homebrew checkout: the reader refuses
 history overrides, hidden index entries and split indexes.
 
 The scheduler owns the native update, including whether to use mirrors or
@@ -190,7 +192,8 @@ the qualification check in either position. The launcher disables Homebrew's
 automatic update during execution.
 
 Provide `/opt/homebrew/bin` on `PATH` and a stable `HOME` for the installing
-account. Preserve stdout, stderr and the command's exit status in scheduler
+account. The `git` on that path must support `--no-lazy-fetch`.
+Preserve stdout, stderr and the command's exit status in scheduler
 logs. Both commands emit structured operation diagnostics on stderr, one JSON
 object per line, each with `elapsed_seconds` since the command began; the gaps
 between them show where a slow run spent its time, and `phase` and
