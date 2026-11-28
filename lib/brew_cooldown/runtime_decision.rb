@@ -3,6 +3,7 @@
 require "open3"
 require "optparse"
 require_relative "event_log"
+require_relative "github_comparison_response"
 require_relative "homebrew_checkout"
 
 module BrewCooldown
@@ -13,13 +14,14 @@ module BrewCooldown
     UPSTREAM = "https://github.com/Homebrew/brew"
 
     class UpstreamError < Executor::Refused
-      attr_reader :retryable
+      attr_reader :retryable, :retry_timing
 
-      def initialize(operation, diagnostic)
-        http = diagnostic[/(?:\bHTTP\s+|returned error:\s+)([45]\d\d)\b/i, 1]
+      def initialize(operation, diagnostic, http: nil, retry_timing: {})
+        @retry_timing = retry_timing
+        http ||= diagnostic[/(?:\bHTTP\s+|returned error:\s+)([45]\d\d)\b/i, 1]
         if http
           cause = "HTTP #{http}"
-          @retryable = http == "429" || http.start_with?("5")
+          @retryable = !retry_timing.empty? || http == "429" || http.start_with?("5")
         elsif diagnostic.match?(/timed? out|timeout/i)
           cause = "connection timed out"
           @retryable = true
@@ -59,7 +61,7 @@ module BrewCooldown
     rescue StandardError => e
       event = { operation: "runtime_decision", status: "error", error: e.message,
                 error_class: e.class.name, backtrace: e.backtrace }
-      event[:retryable] = e.retryable if e.is_a?(UpstreamError)
+      event.merge!(e.retry_timing, retryable: e.retryable) if e.is_a?(UpstreamError)
       log.call(**event)
       1
     end
@@ -135,11 +137,15 @@ module BrewCooldown
         environment["GH_TOKEN"] = ENV["HOMEBREW_GITHUB_API_TOKEN"]
       end
       path = "repos/Homebrew/brew/compare/#{current}...#{qualified}"
-      relation, diagnostic, status = Open3.capture3(environment, "gh", "api", "--hostname", "github.com", path,
-                                                    "--jq", ".status")
-      raise UpstreamError.new("Official Homebrew ancestry unavailable", diagnostic.scrub) unless status.success?
+      output, diagnostic, status = Open3.capture3(environment, "gh", "api", "--hostname", "github.com", "--include",
+                                                  path, "--jq", ".status")
+      response = GitHubComparisonResponse.new(output)
+      unless status.success?
+        raise UpstreamError.new("Official Homebrew ancestry unavailable", diagnostic.scrub,
+                                http: response.code, retry_timing: response.retry_timing)
+      end
 
-      relation = relation.strip
+      relation = response.relation
       return true if relation == "ahead"
       return false if %w[behind diverged identical].include?(relation)
 
