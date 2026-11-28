@@ -2,7 +2,7 @@ name: Homebrew release
 
 # Keep the qualified commit on Homebrew's newest release: brew update moves a
 # stable installation to that tag, and upgrade refuses there until
-# VALIDATED_HOMEBREW_COMMIT names it. Each run first merges a proposal whose
+# QUALIFIED_HOMEBREW_COMMIT names it. Each run first merges a proposal whose
 # qualification passed (script/merge-homebrew-release), then proposes the newest
 # release if it is not yet qualified (script/propose-homebrew-release).
 on:

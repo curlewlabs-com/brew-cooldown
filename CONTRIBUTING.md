@@ -78,8 +78,8 @@ ends. Never set that variable on a machine you care about.
 ## Supporting a newer Homebrew
 
 `upgrade` runs only on the Homebrew commit the installer adapter was qualified
-against. Supporting a newer commit means moving `VALIDATED_HOMEBREW_COMMIT` in
-`lib/brew_cooldown/validated_homebrew.rb` in a pull request. That pull request
+against. Supporting a newer commit means moving `QUALIFIED_HOMEBREW_COMMIT` in
+`lib/brew_cooldown/qualified_homebrew.rb` in a pull request. That pull request
 runs the Qualify workflow, which reruns every VM experiment on the new commit.
 Its passing `qualified` check is the evidence, so merge only after it. A version
 range is never a substitute for that run.

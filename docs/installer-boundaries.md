@@ -206,7 +206,7 @@ brew ruby -- test/integration/sibling_link.rb upgrade
 ```
 
 On 2026-10-15 the experiment passed in the Qualify workflow on macOS 26.6.2
-with Homebrew 7.0.9 at the validated commit. Both phases completed through the
+with Homebrew 7.0.9 at the qualified commit. Both phases completed through the
 executor. The upgrade read `lua@5.4` 5.4.9 from its keg and left it unlinked.
 Homebrew has deprecated `lua@5.4` and will disable it on 2027-08-26, after
 which this fixture needs another unlinked keg-only sibling.
@@ -232,7 +232,7 @@ brew ruby -- test/integration/moved_alias.rb
 ```
 
 On 2026-10-17 the experiment passed in the Qualify workflow on macOS 26.6.2
-with Homebrew 7.0.9 at the validated commit. The upgrade removed `lua-moved`
+with Homebrew 7.0.9 at the qualified commit. The upgrade removed `lua-moved`
 and moved `lua-renamed` to lua 5.5.1. Before the executor owned those links,
 the same experiment failed with the unplanned inventory change the python@3.14
 upgrade had reported.
@@ -262,7 +262,7 @@ brew ruby -- test/integration/conflict_check.rb upgrade
 ```
 
 On 2026-10-22 the experiment passed in the Qualify workflow on macOS 26.6.2
-with Homebrew 7.0.10 at the validated commit. Both executor phases completed,
+with Homebrew 7.0.10 at the qualified commit. Both executor phases completed,
 and the check between them raised `FormulaConflictError` naming tenv while
 tenv 4.15.1 was linked.
 

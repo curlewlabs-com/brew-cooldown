@@ -1,6 +1,6 @@
 # Scheduled adoption
 
-The checkout performs policy-selected formula and cask upgrades on the validated
+The checkout performs policy-selected formula and cask upgrades on the qualified
 runtime. It replaces the upgrade phase for a qualified, installed Brewfile
 scope; provisioning remains a separate operation. A partial result remains an
 error for the scheduler even when independent upgrades succeed.
@@ -28,8 +28,8 @@ cooldown policy.
 
 ## Homebrew runtime changes
 
-The native installer adapter is validated against one Homebrew commit, recorded
-in `lib/brew_cooldown/validated_homebrew.rb`; the
+The native installer adapter is qualified against one Homebrew commit, recorded
+in `lib/brew_cooldown/qualified_homebrew.rb`; the
 [boundary experiments](installer-boundaries.md) describe the qualification runs.
 The scheduler checks that commit before execution. `upgrade` checks the
 runtime before it plans: on any other commit, or on a checkout with

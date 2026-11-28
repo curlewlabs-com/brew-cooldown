@@ -23,7 +23,7 @@ unread = reads(script, ".github/workflows/ci.yml", ".github/workflows/dependabot
 raise "CI-only changes were counted as qualification inputs: #{unread}" unless unread.empty?
 
 # The Qualify workflow itself, and everything a track reaches from the checkout.
-read = [".github/workflows/qualify.yml", "lib/brew_cooldown/validated_homebrew.rb", "bin/brew-cooldown",
+read = [".github/workflows/qualify.yml", "lib/brew_cooldown/qualified_homebrew.rb", "bin/brew-cooldown",
         "script/qualify", "test/integration/registry.rb", "examples/conservative.json", "README.md",
         ".github/actions/setup/action.yml", "a new top-level file"]
 listed = reads(script, *read)

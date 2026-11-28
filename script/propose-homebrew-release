@@ -3,14 +3,14 @@ set -eu
 
 # Propose the newest Homebrew release for qualification. On a stable
 # installation `brew update` moves Homebrew to that tag, and `upgrade` refuses
-# there until VALIDATED_HOMEBREW_COMMIT names it, so the pull request should
+# there until QUALIFIED_HOMEBREW_COMMIT names it, so the pull request should
 # exist before anyone's scheduled run meets the refusal. The Homebrew release
 # workflow runs this with its job token in GH_TOKEN and the proposal token in
 # PROPOSAL_TOKEN; see CONTRIBUTING.md.
 
 project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_directory"
-constant=lib/brew_cooldown/validated_homebrew.rb
+constant=lib/brew_cooldown/qualified_homebrew.rb
 upstream=https://github.com/Homebrew/brew
 
 # The same choice Homebrew's update.sh makes: the highest version-sorted tag
@@ -24,7 +24,7 @@ if [ -z "$tag" ]; then
   exit 1
 fi
 commit=$(gh api "repos/Homebrew/brew/commits/$tag" --jq .sha)
-current=$(ruby -r "./$constant" -e 'print BrewCooldown::VALIDATED_HOMEBREW_COMMIT')
+current=$(ruby -r "./$constant" -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT')
 if [ "$commit" = "$current" ]; then
   echo "Homebrew $tag ($commit) is already the qualified commit"
   exit 0
@@ -64,7 +64,7 @@ git -c user.name='github-actions[bot]' \
 git push --quiet origin "$branch"
 
 body="\
-Homebrew tagged [$tag](https://github.com/Homebrew/brew/releases/tag/$tag) at \`$commit\`. \`brew update\` moves a stable installation there, and \`upgrade\` refuses on it until \`VALIDATED_HOMEBREW_COMMIT\` names it.
+Homebrew tagged [$tag](https://github.com/Homebrew/brew/releases/tag/$tag) at \`$commit\`. \`brew update\` moves a stable installation there, and \`upgrade\` refuses on it until \`QUALIFIED_HOMEBREW_COMMIT\` names it.
 
 This moves the constant. The Homebrew release workflow merges it once the Qualify workflow's \`qualified\` check passes on its head: that run is the evidence that the installer adapter still holds on this commit. Marking this a draft, or pushing anything else to the branch, leaves the merge to a person. If a track fails, the fix belongs on this branch.
 
