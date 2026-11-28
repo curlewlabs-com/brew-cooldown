@@ -143,8 +143,12 @@ module BrewCooldown
                                                   path, "--jq", ".status")
       response = GitHubComparisonResponse.new(output)
       unless status.success?
+        timing = response.retry_timing
+        http = response.code
+        # Bare 403 headers cannot rule out a throttle when the body read fails.
+        http = nil if http == "403" && timing.empty? && response.relation.empty?
         raise UpstreamError.new("Official Homebrew ancestry unavailable", diagnostic.scrub,
-                                http: response.code, retry_timing: response.retry_timing)
+                                http: http, retry_timing: timing)
       end
 
       relation = response.relation

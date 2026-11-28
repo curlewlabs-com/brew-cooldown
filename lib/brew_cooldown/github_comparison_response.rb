@@ -17,7 +17,7 @@ module BrewCooldown
     }x
 
     def initialize(output)
-      header, @body = output.split(/\r?\n\r?\n/, 2)
+      header, @body = output.b.split(/\r?\n\r?\n/, 2)
       @response = read_headers(header) if @body
     end
 
@@ -56,7 +56,10 @@ module BrewCooldown
     end
 
     def throttle_message?
-      data = JSON.parse(@body)
+      body = @body.dup.force_encoding(Encoding::UTF_8)
+      return false unless body.valid_encoding?
+
+      data = JSON.parse(body)
       return false unless data.is_a?(Hash)
 
       url = data["documentation_url"]

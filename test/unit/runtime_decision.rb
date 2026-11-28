@@ -49,6 +49,20 @@ def expect_refusal(reason, result)
   diagnostic
 end
 
+def expect_ancestry_error(checkout, upstream, qualified, environment, status, expected:,
+                          headers: [], body: "", diagnostic: "unexpected EOF")
+  response = ["HTTP/2.0 #{status}", *headers, "", ""].join("\r\n")
+  settings = environment.merge("FIXTURE_HEADERS" => response, "FIXTURE_BODY" => body,
+                               "FIXTURE_DIAGNOSTIC" => diagnostic)
+  failure = decide(checkout, upstream, qualified, environment: settings)
+  error = "Official Homebrew ancestry unavailable: #{expected.fetch("error")}"
+  event = JSON.parse(expect_refusal(error, failure).lines.last)
+  expected_event = expected.merge("error" => error)
+  return if event.values_at(*expected_event.keys) == expected_event.values
+
+  raise "Unexpected GitHub failure event: #{event.inspect}"
+end
+
 Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   upstream = File.join(root, "upstream")
   checkout = File.join(root, "homebrew")
@@ -83,22 +97,42 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   _, status = Open3.capture2e("git", "-C", older, "cat-file", "-e", qualified)
   raise "Decision fetched the qualified object" if status.success?
 
-  # gh can print successful headers and then fail to finish the response.
+  # gh emits the HTTP envelope only when the real caller asks for headers.
   gh = File.join(root, "gh")
   File.write(gh, <<~'SH')
     #!/bin/sh
     set -eu
     test "${NO_COLOR:-}" = 1
     test -z "${CLICOLOR_FORCE:-}${GH_FORCE_TTY:-}"
-    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n'
-    printf 'unexpected EOF\n' >&2
+    for argument do
+      if [ "$argument" = "--include" ]; then
+        printf '%s' "$FIXTURE_HEADERS"
+        break
+      fi
+    done
+    printf '%s' "$FIXTURE_BODY"
+    printf '%s\n' "$FIXTURE_DIAGNOSTIC" >&2
     exit 1
   SH
   File.chmod(0o755, gh)
   styled_environment = { "PATH" => "#{root}:#{ENV.fetch("PATH")}", "GH_FORCE_TTY" => "80", "CLICOLOR_FORCE" => "1" }
-  failure = decide(older, upstream, qualified, environment: styled_environment)
-  event = JSON.parse(expect_refusal("ancestry unavailable: connection failed", failure).lines.last)
-  raise "Failed body read lost its retry signal" unless event.fetch("retryable")
+  # Interrupted bodies must keep their retry signal even after HTTP headers.
+  ["200 OK", "403 Forbidden"].each do |status|
+    expect_ancestry_error(older, upstream, qualified, styled_environment, status,
+                          expected: { "error" => "connection failed", "retryable" => true })
+  end
+  expect_ancestry_error(older, upstream, qualified, styled_environment, "403 Forbidden",
+                        headers: ["Retry-After: 45"],
+                        expected: { "error" => "HTTP 403", "retryable" => true, "retry_after_seconds" => 45 })
+  # An opaque header byte must not hide the exhausted-quota headers.
+  expect_ancestry_error(older, upstream, qualified, styled_environment, "403 Forbidden",
+                        headers: ["X-Opaque: \xFF".b, "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 1800000000"],
+                        body: '{"message":"quota exceeded"}', diagnostic: "gh: private detail (HTTP 403)",
+                        expected: { "error" => "HTTP 403", "retryable" => true, "retry_at" => 1_800_000_000 })
+  expect_ancestry_error(older, upstream, qualified, styled_environment, "403 Forbidden",
+                        headers: ["X-RateLimit-Remaining: 42"], body: '{"message":"permission denied"}',
+                        diagnostic: "gh: private detail (HTTP 403)",
+                        expected: { "error" => "HTTP 403", "retryable" => false, "retry_at" => nil })
 
   # A different clean repository cannot attest the runtime of a dirty one.
   alternate = File.join(root, "alternate")
