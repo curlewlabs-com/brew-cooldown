@@ -2,7 +2,7 @@
 
 require "open3"
 require "tmpdir"
-require_relative "../../lib/brew_cooldown/executor/execution"
+require_relative "../../lib/brew_cooldown/homebrew_checkout"
 
 # Real git repositories stand in for Homebrew's checkout; only the identity of
 # the qualified commit is injected, since a test cannot mint a known SHA.
@@ -17,7 +17,7 @@ def git(directory, *arguments)
 end
 
 def refusal(directory, validated)
-  BrewCooldown::Executor::Execution.check_checkout!(directory, validated:)
+  BrewCooldown::HomebrewCheckout.new(directory).check!(validated:)
   nil
 rescue BrewCooldown::Executor::Refused => e
   e.message
@@ -65,5 +65,15 @@ Dir.mktmpdir("cooldown-homebrew-checkout-") do |directory|
   raise "Release refusal lost the qualified commit: #{release}" unless release.include?(qualified)
   raise "Release was reported as a non-release: #{release}" if release.include?("not a Homebrew release")
   raise "Release refusal suggested the developer-mode repair: #{release}" if release.include?("brew developer off")
+
+  # Git can resolve the commit but refuse to inspect the worktree.
+  head = git(directory, "rev-parse", "HEAD")
+  git(directory, "config", "core.bare", "true")
+  library = File.expand_path("../../lib/brew_cooldown/homebrew_checkout.rb", __dir__)
+  script = "BrewCooldown::HomebrewCheckout.new(ARGV.fetch(0)).check!(validated: ARGV.fetch(1))"
+  _, diagnostic, status = Open3.capture3("/usr/bin/ruby", "-r", library, "-e", script, "--", directory, head)
+  unless !status.success? && diagnostic.include?("must be run in a work tree")
+    raise "Executor discarded Git's worktree diagnostic: #{diagnostic}"
+  end
 end
 puts "PASS: Homebrew checkout refusals distinguish an unqualified release from a non-release"

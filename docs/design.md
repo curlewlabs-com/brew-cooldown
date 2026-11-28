@@ -43,13 +43,14 @@ archive. Select eligible versions and compatible dependencies together. A new
 release adds an option; it never disqualifies an older option merely by
 superseding it.
 
-Use Ruby for the product, running in Homebrew's Ruby environment. Homebrew
-already owns formula evaluation, version ordering, platform selection, and
-installation. Reimplementing those in a different language would introduce
-disagreement at the most consequential boundary. Keep Homebrew internals in an
-adapter; the policy and planning core takes ordinary typed domain records and
-an injected UTC timestamp. A formula-managed Python or Ruby interpreter must
-not be needed while its own package is being upgraded.
+Use Ruby for the product, running package commands in Homebrew's Ruby
+environment. Homebrew already owns formula evaluation, version ordering,
+platform selection, and installation. Reimplementing those in a different
+language would introduce disagreement at the most consequential boundary.
+Keep Homebrew internals in an adapter. The policy and planning core takes
+ordinary typed domain records and an injected UTC timestamp. A formula-managed
+Python or Ruby interpreter must not be needed while its own package is being
+upgraded.
 
 Keep the policy and planner separate from the Homebrew adapter within the Ruby
 product. A second language would add a serialization contract, runtime packaging
@@ -62,9 +63,11 @@ not arbitrary text splitting. Apply this during development and review; no
 repository-specific enforcement framework is required.
 
 The command is `brew-cooldown`, also invocable as `brew cooldown` through
-Homebrew's external-command discovery. An executable launcher only enters the
-Homebrew Ruby environment and forwards arguments. There is no service,
-privileged helper, hosted database, telemetry, or private infrastructure.
+Homebrew's external-command discovery. The scheduler invokes
+[`runtime-decision`](scheduled-adoption.md#scheduler-contract) directly so
+the launcher can run it with macOS's system Ruby before entering Homebrew.
+There is no service, privileged helper, hosted database, telemetry, or
+private infrastructure.
 
 The installation adapters target bottled `homebrew/core` formulae and the
 official binary casks described in [cask execution](cask-execution.md), and

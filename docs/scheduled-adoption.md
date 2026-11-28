@@ -116,8 +116,9 @@ git clone https://github.com/curlewlabs-com/brew-cooldown.git /path/to/brew-cool
 /path/to/brew-cooldown/bin/brew-cooldown --help
 ```
 
-There is no separate Ruby installation step: the launcher uses Homebrew's
-portable Ruby. Invoke the launcher by its checkout path, or add the checkout's
+There is no separate Ruby installation step. The launcher uses Homebrew's
+portable Ruby for package commands and macOS's `/usr/bin/ruby` for
+`runtime-decision`. Invoke the launcher by its checkout path, or add the checkout's
 `bin` directory to `PATH`.
 The launcher locates its Ruby files relative to itself, so copying or symlinking
 the launcher alone into another directory does not install the tool.
@@ -146,23 +147,37 @@ checks it again before applying each selected operation.
 ## Scheduler contract
 
 After qualification and activation review, refresh the dedicated updater
-checkout to its reviewed default branch. Its
-`lib/brew_cooldown/validated_homebrew.rb` export loads through system Ruby
-without entering Homebrew. Refuse local changes in Homebrew's checkout and
-compare its current commit with qualification before deciding on a native
-update:
+checkout to its reviewed default branch. Run `runtime-decision` before entering
+Homebrew. Exit zero prints one line on stdout: `keep` to proceed to `upgrade`,
+or `update` to run the native update first. Exit one leaves stdout empty and
+reports the reason in a JSON event on stderr. The command reads the official
+Homebrew tags, logs the selected release and uses GitHub CLI credentials or
+`HOMEBREW_GITHUB_API_TOKEN` to check ancestry when local history is incomplete.
+Set a deadline for the decision step. Retry a deadline expiry or an error
+event with `retryable: true` through the scheduler. Upstream request errors
+report a failure category without copying subprocess diagnostics. Use a
+standard Homebrew checkout: the reader refuses
+history overrides, hidden index entries and split indexes.
 
-- If the current runtime matches and the latest release is unqualified, retain
-  the current runtime and proceed with package upgrades.
-- If the latest release is qualified and the current runtime is its ancestor
-  or already matches it, run native `brew update --force` with
-  `HOMEBREW_UPDATE_TO_TAG=1`, then recheck the resulting commit.
-- Otherwise, report the mismatch without changing the runtime. Never downgrade
-  the shared prefix to clear a compatibility error.
+The scheduler owns the native update, including whether to use mirrors or
+refresh third-party taps. On `update`, verify that the effective native remote
+and tag selection agree with the official release recorded in the decision
+log before running the update. A local-only tag or a mirror can change the
+selection, and a native update can stash changes in taps. With that precondition
+met, the native command is:
 
-The native update can observe a release published after the preflight check.
-An identity mismatch afterward remains an error, not a reason to roll back.
-After runtime preparation succeeds, invoke the upgrade command:
+```sh
+HOMEBREW_UPDATE_TO_TAG=1 /opt/homebrew/bin/brew update --force
+```
+
+Inspect the checkout after a failed native update before retrying. After a
+successful native update, run `runtime-decision --verify`. A release published
+meanwhile can move the runtime past qualification. A failed
+`runtime-decision --verify` stops the job. Verification prints `keep` only for
+a clean checkout at the qualified commit. Keep a mismatched prefix in place
+for inspection.
+
+Proceed to package upgrades after `keep` from the decision or verification:
 
 ```sh
 set -eu
@@ -177,15 +192,16 @@ the qualification check in either position. The launcher disables Homebrew's
 automatic update during execution.
 
 Provide `/opt/homebrew/bin` on `PATH` and a stable `HOME` for the installing
-account. Preserve stdout, stderr and the command's exit status in scheduler
-logs. The command emits structured operation diagnostics on stderr, one JSON
+account. The `git` on that path must support `--no-lazy-fetch`.
+Preserve stdout, stderr and the command's exit status in scheduler
+logs. Both commands emit structured operation diagnostics on stderr, one JSON
 object per line, each with `elapsed_seconds` since the command began; the gaps
 between them show where a slow run spent its time, and `phase` and
-`prepare_candidate` events mark the steps that log nothing else. `--json`
-selects machine-readable results on stdout. Cooldown holds and explicit pins
-can produce a successful run with no installations. Missing scope, incomplete
-evidence and installation failures produce a nonzero exit even if independent
-upgrades complete.
+`prepare_candidate` events mark the steps that log nothing else.
+`upgrade --json` writes machine-readable results on stdout. Cooldown holds and
+explicit pins can produce a successful run with no installations. Missing
+scope, incomplete evidence and installation failures produce a nonzero exit
+even if independent upgrades complete.
 
 A weekly run can leave a verified security fix waiting until the next week.
 More frequent runs make the security bypass useful sooner without shortening

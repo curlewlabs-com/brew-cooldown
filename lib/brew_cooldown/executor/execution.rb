@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-require "open3"
-require_relative "../validated_homebrew"
+require_relative "../homebrew_checkout"
 require_relative "formula_operation"
 require_relative "cask_operation"
 require_relative "journal"
 
 module BrewCooldown
   module Executor
+    # Applies prepared operations through Homebrew's guarded native installers.
     class Execution
       attr_reader :map, :journal
 
@@ -23,50 +23,7 @@ module BrewCooldown
         raise Refused, "execution needs Apple Silicon macOS at /opt/homebrew" unless
           OS.mac? && Hardware::CPU.arm? && HOMEBREW_PREFIX.to_s == "/opt/homebrew"
 
-        check_checkout!(HOMEBREW_REPOSITORY.to_s)
-      end
-
-      def self.check_checkout!(repository, validated: VALIDATED_HOMEBREW_COMMIT)
-        head, status = Open3.capture2("git", "-C", repository, "rev-parse", "HEAD")
-        raise Refused, "Homebrew checkout identity unavailable" unless status.success?
-
-        head = head.strip
-        raise Refused, unqualified_checkout(repository, head, validated) unless head == validated
-
-        changes, status = Open3.capture2("git", "-C", repository, "status", "--porcelain", "--untracked-files=no")
-        raise Refused, "Homebrew checkout changed" unless status.success? && changes.empty?
-      end
-
-      # A release awaits qualification, but a checkout between releases never
-      # gets it: `brew update` follows Homebrew's main branch while developer
-      # mode is on, and any developer command such as `brew ruby` turns that
-      # mode on until `brew developer off`
-      # (https://docs.brew.sh/Manpage#developer-subcommand). Naming that case
-      # spares an operator waiting on a qualification that cannot arrive.
-      def self.unqualified_checkout(repository, head, validated)
-        refusal = "is not the commit the installer adapter was qualified on (#{validated}); " \
-                  "plan and explain still work, upgrade does not"
-        return "Homebrew checkout #{head} #{refusal}" unless non_release?(repository, head)
-
-        described, status = Open3.capture2("git", "-C", repository, "describe", "--tags", head)
-        identity = status.success? ? "#{head} (#{described.strip})" : head
-        # `--force` because without it `brew update` leaves a checkout sitting at
-        # main's unchanged tip where it is, whatever HOMEBREW_UPDATE_TO_TAG asks:
-        # https://github.com/Homebrew/brew/blob/cdc1ca503231b9a96da64526774915d913c3ec9f/Library/Homebrew/cmd/update.sh#L1041-L1049
-        # HOMEBREW_UPDATE_TO_TAG is the repair, not `brew developer off`, which
-        # leaves developer mode on while HOMEBREW_DEVELOPER is set:
-        # https://github.com/Homebrew/brew/blob/c6069d2a943b71b0a90d91fc1ac93cb9c1634dcc/Library/Homebrew/developer/subcommand/off.rb#L23-L26
-        "Homebrew checkout #{identity} is not a Homebrew release and #{refusal}. Homebrew follows its main " \
-          "branch while developer mode is on; run `HOMEBREW_UPDATE_TO_TAG=1 brew update --force` to return to " \
-          "the latest release, then `brew developer off`, and unset HOMEBREW_DEVELOPER if " \
-          "`brew developer state` still reports developer mode"
-      end
-
-      def self.non_release?(repository, head)
-        tags, status = Open3.capture2("git", "-C", repository, "tag", "--points-at", head)
-        # The release-tag shape `brew update` itself selects:
-        # https://github.com/Homebrew/brew/blob/cdc1ca503231b9a96da64526774915d913c3ec9f/Library/Homebrew/cmd/update.sh#L263-L266
-        status.success? && tags.lines.none? { |tag| tag.strip.match?(/\A\d+\.\d+\.\d+\z/) }
+        HomebrewCheckout.new(HOMEBREW_REPOSITORY.to_s).check!
       end
 
       def apply(expected_inventory:, before_install: nil, &progress)

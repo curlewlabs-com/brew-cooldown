@@ -6,6 +6,7 @@ require "cask/caskroom"
 
 module BrewCooldown
   module Executor
+    # Records and checks the installed state a native operation can change.
     class Inventory
       def self.capture
         files = HOMEBREW_CELLAR.glob("*/*/INSTALL_RECEIPT.json") + HOMEBREW_CELLAR.glob("*/*/.brew/*.rb")
@@ -71,7 +72,7 @@ module BrewCooldown
           method = keg_only ? "optlink" : "link"
           code = "require 'keg'; Keg.new(Pathname(#{previous_keg.to_s.dump})).#{method}"
           # From an ordinary shell, `brew ruby` would switch on the account's
-          # persistent developer mode (see Execution.unqualified_checkout), and
+          # persistent developer mode (see HomebrewCheckout#unqualified_checkout), and
           # the next `brew update` would leave the qualified release.
           commands << {
             "purpose" => "Restore retained keg links; does not undo post-install configuration changes",
