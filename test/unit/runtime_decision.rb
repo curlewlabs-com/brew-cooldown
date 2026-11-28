@@ -50,13 +50,16 @@ def expect_refusal(reason, result)
 end
 
 def expect_ancestry_error(checkout, upstream, qualified, environment, status, expected:,
-                          headers: [], body: "", diagnostic: "unexpected EOF")
+                          headers: [], body: "", diagnostic: "unexpected EOF", private_values: [])
   response = ["HTTP/2.0 #{status}", *headers, "", ""].join("\r\n")
   settings = environment.merge("FIXTURE_HEADERS" => response, "FIXTURE_BODY" => body,
                                "FIXTURE_DIAGNOSTIC" => diagnostic)
   failure = decide(checkout, upstream, qualified, environment: settings)
   error = "Official Homebrew ancestry unavailable: #{expected.fetch("error")}"
-  event = JSON.parse(expect_refusal(error, failure).lines.last)
+  stderr = expect_refusal(error, failure)
+  raise "Upstream response data leaked to stderr" if private_values.any? { |value| stderr.include?(value) }
+
+  event = JSON.parse(stderr.lines.last)
   expected_event = expected.merge("error" => error)
   return if event.values_at(*expected_event.keys) == expected_event.values
 
@@ -125,9 +128,14 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
                         headers: ["Retry-After: 45"],
                         expected: { "error" => "HTTP 403", "retryable" => true, "retry_after_seconds" => 45 })
   # An opaque header byte must not hide the exhausted-quota headers.
+  private_header = "private-header-sentinel"
+  private_body = "private-body-sentinel"
+  private_diagnostic = "private-diagnostic-sentinel"
   expect_ancestry_error(older, upstream, qualified, styled_environment, "403 Forbidden",
-                        headers: ["X-Opaque: \xFF".b, "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 1800000000"],
-                        body: '{"message":"quota exceeded"}', diagnostic: "gh: private detail (HTTP 403)",
+                        headers: ["X-Opaque: \xFF #{private_header}".b,
+                                  "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: 1800000000"],
+                        body: JSON.generate(message: private_body), diagnostic: "gh: #{private_diagnostic} (HTTP 403)",
+                        private_values: [private_header, private_body, private_diagnostic],
                         expected: { "error" => "HTTP 403", "retryable" => true, "retry_at" => 1_800_000_000 })
   expect_ancestry_error(older, upstream, qualified, styled_environment, "403 Forbidden",
                         headers: ["X-RateLimit-Remaining: 42"], body: '{"message":"permission denied"}',
