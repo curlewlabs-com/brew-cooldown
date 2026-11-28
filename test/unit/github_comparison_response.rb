@@ -24,6 +24,9 @@ expect_timing(comparison("403 Forbidden", "Retry-After: 45", "X-RateLimit-Remain
                          "X-RateLimit-Reset: 1800000000"), { retry_after_seconds: 45, retry_at: 1_800_000_000 })
 secondary = comparison("403 Forbidden", body: '{"message":"You have exceeded a secondary rate limit."}')
 expect_timing(secondary, { retry_after_seconds: 60 })
+abuse_body = JSON.generate(message: "You have triggered an abuse detection mechanism.",
+                           documentation_url: "https://developer.github.com/v3#abuse-rate-limits")
+expect_timing(comparison("403 Forbidden", body: abuse_body), { retry_after_seconds: 60 })
 expect_timing(comparison("429 Too Many Requests", "Retry-After: 120"), { retry_after_seconds: 120 })
 denied = comparison("403 Forbidden", "X-RateLimit-Remaining: 42", "X-RateLimit-Reset: 1800000000",
                     body: '{"message":"Resource not accessible by integration."}')

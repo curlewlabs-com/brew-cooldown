@@ -11,6 +11,10 @@ module BrewCooldown
     # GitHub asks clients to wait at least a minute without retry headers.
     # https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
     DEFAULT_RETRY_SECONDS = 60
+    RATE_LIMIT_DOC = %r{
+      \Ahttps://(?:docs|developer)\.github\.com/[^\#]*\#
+      (?:abuse-rate-limits|about-secondary-rate-limits|exceeding-the-rate-limit)\z
+    }x
 
     def initialize(output)
       header, @body = output.split(/\r?\n\r?\n/, 2)
@@ -53,7 +57,12 @@ module BrewCooldown
 
     def throttle_message?
       data = JSON.parse(@body)
-      message = data["message"] if data.is_a?(Hash)
+      return false unless data.is_a?(Hash)
+
+      url = data["documentation_url"]
+      return true if url.is_a?(String) && url.match?(RATE_LIMIT_DOC)
+
+      message = data["message"]
       message.is_a?(String) && message.match?(/\b(?:API rate limit exceeded|exceeded a secondary rate limit)\b/i)
     rescue JSON::ParserError
       false

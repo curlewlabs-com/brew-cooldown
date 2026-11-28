@@ -83,6 +83,23 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
   _, status = Open3.capture2e("git", "-C", older, "cat-file", "-e", qualified)
   raise "Decision fetched the qualified object" if status.success?
 
+  # gh can print successful headers and then fail to finish the response.
+  gh = File.join(root, "gh")
+  File.write(gh, <<~'SH')
+    #!/bin/sh
+    set -eu
+    test "${NO_COLOR:-}" = 1
+    test -z "${CLICOLOR_FORCE:-}${GH_FORCE_TTY:-}"
+    printf 'HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n'
+    printf 'unexpected EOF\n' >&2
+    exit 1
+  SH
+  File.chmod(0o755, gh)
+  styled_environment = { "PATH" => "#{root}:#{ENV.fetch("PATH")}", "GH_FORCE_TTY" => "80", "CLICOLOR_FORCE" => "1" }
+  failure = decide(older, upstream, qualified, environment: styled_environment)
+  event = JSON.parse(expect_refusal("ancestry unavailable: connection failed", failure).lines.last)
+  raise "Failed body read lost its retry signal" unless event.fetch("retryable")
+
   # A different clean repository cannot attest the runtime of a dirty one.
   alternate = File.join(root, "alternate")
   git(root, "clone", "--quiet", upstream, alternate)

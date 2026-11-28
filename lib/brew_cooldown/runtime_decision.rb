@@ -18,6 +18,8 @@ module BrewCooldown
 
       def initialize(operation, diagnostic, http: nil, retry_timing: {})
         @retry_timing = retry_timing
+        # gh can fail while streaming the body after successful headers.
+        http = nil unless http&.match?(/\A[45]\d\d\z/)
         http ||= diagnostic[/(?:\bHTTP\s+|returned error:\s+)([45]\d\d)\b/i, 1]
         if http
           cause = "HTTP #{http}"
@@ -132,7 +134,7 @@ module BrewCooldown
     # An older checkout may not hold the qualified object yet. The same
     # upstream comparison used to propose qualification avoids a local fetch.
     def upstream_ancestor?(current, qualified)
-      environment = { "LC_ALL" => "C" }
+      environment = { "LC_ALL" => "C", "NO_COLOR" => "1", "CLICOLOR_FORCE" => nil, "GH_FORCE_TTY" => nil }
       if ENV["GH_TOKEN"].to_s.empty? && ENV["GITHUB_TOKEN"].to_s.empty? && ENV["HOMEBREW_GITHUB_API_TOKEN"]
         environment["GH_TOKEN"] = ENV["HOMEBREW_GITHUB_API_TOKEN"]
       end
