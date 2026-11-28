@@ -2,7 +2,7 @@
 
 Status: historical discovery, policy selection, component execution and recovery
 are connected to the commands. The native cask adapter supports the binary and
-generated-completion artifacts used by Codex on the validated Homebrew runtime.
+generated-completion artifacts used by Codex on the qualified Homebrew runtime.
 Self-updating casks follow the ownership boundary in
 [command planning](command-planning.md): they remain visible as self-managed
 and are not execution targets.
@@ -104,7 +104,7 @@ journal.
 ## Observed result
 
 On 2026-09-18, a disposable Apple Silicon macOS VM ran ordinary `brew update`,
-advancing its Homebrew checkout to the validated commit recorded in
+advancing its Homebrew checkout to the qualified commit recorded in
 [installer boundaries](installer-boundaries.md). The experiment then installed
 Codex 0.144.5 and upgraded it to 0.144.6 using official historical recipes while
 the current Homebrew API advertised 0.155.1.

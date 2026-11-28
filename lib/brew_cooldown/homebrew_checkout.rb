@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "open3"
-require_relative "validated_homebrew"
+require_relative "qualified_homebrew"
 require_relative "executor/errors"
 
 module BrewCooldown
@@ -53,17 +53,17 @@ module BrewCooldown
       raise Executor::Refused, reason unless status.success? && changes.empty?
     end
 
-    def check!(validated: VALIDATED_HOMEBREW_COMMIT)
+    def check!(qualified: QUALIFIED_HOMEBREW_COMMIT)
       commit = head
-      raise Executor::Refused, unqualified_checkout(commit, validated) unless commit == validated
+      raise Executor::Refused, unqualified_checkout(commit, qualified) unless commit == qualified
 
       check_clean!
     end
 
     # Developer mode can leave Homebrew between releases, where it is never
     # qualified. The scheduler needs the diagnosis without a blind update.
-    def unqualified_checkout(commit, validated, repair: true)
-      refusal = "is not the commit the installer adapter was qualified on (#{validated}); " \
+    def unqualified_checkout(commit, qualified, repair: true)
+      refusal = "is not the commit the installer adapter was qualified on (#{qualified}); " \
                 "plan and explain still work, upgrade does not"
       return "Homebrew checkout #{commit} #{refusal}" unless non_release?(commit)
 

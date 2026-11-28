@@ -2,7 +2,7 @@
 set -eu
 
 # Release qualification: the destructive experiments that must pass on a
-# Homebrew commit before VALIDATED_HOMEBREW_COMMIT may name it. They install,
+# Homebrew commit before QUALIFIED_HOMEBREW_COMMIT may name it. They install,
 # pin, interrupt and repair real packages, and each track expects its own fresh
 # expendable Apple Silicon VM: Homebrew at /opt/homebrew, checked out at that
 # commit, with only its gh formula installed and a GitHub token for Homebrew's

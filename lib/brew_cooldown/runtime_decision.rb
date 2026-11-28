@@ -68,7 +68,7 @@ module BrewCooldown
       1
     end
 
-    def initialize(repository: REPOSITORY, qualified: VALIDATED_HOMEBREW_COMMIT, upstream: UPSTREAM,
+    def initialize(repository: REPOSITORY, qualified: QUALIFIED_HOMEBREW_COMMIT, upstream: UPSTREAM,
                    compare: method(:upstream_ancestor?))
       @checkout = HomebrewCheckout.new(repository, read_only: true)
       @qualified = qualified

@@ -93,7 +93,7 @@ the embedded recipe. Formula withdrawals are checked against fresh current
 metadata before historical recipes are evaluated.
 
 `upgrade` first confirms that Homebrew is the
-[validated runtime](scheduled-adoption.md#homebrew-runtime-changes), then
+[qualified runtime](scheduled-adoption.md#homebrew-runtime-changes), then
 computes a fresh plan, revalidates selected artifact and security evidence, and
 executes independently resolved formula and cask components.
 `--security-only` selects components containing an evidenced

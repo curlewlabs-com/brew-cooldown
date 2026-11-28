@@ -2,7 +2,7 @@
 set -eu
 
 # Merge a Homebrew release proposal once its qualification passes. A proposal
-# only moves VALIDATED_HOMEBREW_COMMIT to a release tag's commit, and the Qualify
+# only moves QUALIFIED_HOMEBREW_COMMIT to a release tag's commit, and the Qualify
 # run on its head is the evidence CONTRIBUTING.md asks for, so that exact change
 # needs no one to press the button. Anything else leaves the merge to a person:
 # a draft, a branch that changes more than the constant or names another commit,
@@ -13,15 +13,15 @@ set -eu
 
 project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_directory"
-constant=lib/brew_cooldown/validated_homebrew.rb
+constant=lib/brew_cooldown/qualified_homebrew.rb
 repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 work=$(mktemp -d)
 
 # Read the constant at a ref the way the executor does, by loading the file.
 qualified_at() {
   gh api -H "Accept: application/vnd.github.raw" "repos/$repository/contents/$constant?ref=$1" \
-    >"$work/validated_homebrew.rb"
-  ruby -r "$work/validated_homebrew.rb" -e 'print BrewCooldown::VALIDATED_HOMEBREW_COMMIT'
+    >"$work/qualified_homebrew.rb"
+  ruby -r "$work/qualified_homebrew.rb" -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT'
 }
 
 # Proposals live on this repository's branches, which a fork's are not.

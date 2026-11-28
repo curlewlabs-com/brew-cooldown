@@ -1,13 +1,13 @@
 name: Qualify
 
 # Release qualification: every script/qualify track, run on the Homebrew commit
-# VALIDATED_HOMEBREW_COMMIT names. A pull request that moves the commit gets
+# QUALIFIED_HOMEBREW_COMMIT names. A pull request that moves the commit gets
 # this run as the evidence CONTRIBUTING.md asks for.
 on:
   pull_request:
     branches: [main]
     paths:
-      - lib/brew_cooldown/validated_homebrew.rb
+      - lib/brew_cooldown/qualified_homebrew.rb
       - script/qualify
       - test/integration/**
       - .github/workflows/qualify.yml
@@ -61,7 +61,7 @@ jobs:
       # enforces, read before the image's Ruby moves aside with its prefix.
       - name: fresh Homebrew at the qualified commit
         run: |
-          commit=$(ruby -r ./lib/brew_cooldown/validated_homebrew -e 'print BrewCooldown::VALIDATED_HOMEBREW_COMMIT')
+          commit=$(ruby -r ./lib/brew_cooldown/qualified_homebrew -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT')
           sudo mv /opt/homebrew "$RUNNER_TEMP/image-homebrew"
           sudo install -d -o "$(id -un)" -g admin /opt/homebrew
           git clone --quiet --filter=blob:none --no-checkout https://github.com/Homebrew/brew /opt/homebrew

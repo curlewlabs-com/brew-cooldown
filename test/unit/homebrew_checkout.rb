@@ -16,8 +16,8 @@ def git(directory, *arguments)
   output.strip
 end
 
-def refusal(directory, validated)
-  BrewCooldown::HomebrewCheckout.new(directory).check!(validated:)
+def refusal(directory, qualified)
+  BrewCooldown::HomebrewCheckout.new(directory).check!(qualified:)
   nil
 rescue BrewCooldown::Executor::Refused => e
   e.message
@@ -70,7 +70,7 @@ Dir.mktmpdir("cooldown-homebrew-checkout-") do |directory|
   head = git(directory, "rev-parse", "HEAD")
   git(directory, "config", "core.bare", "true")
   library = File.expand_path("../../lib/brew_cooldown/homebrew_checkout.rb", __dir__)
-  script = "BrewCooldown::HomebrewCheckout.new(ARGV.fetch(0)).check!(validated: ARGV.fetch(1))"
+  script = "BrewCooldown::HomebrewCheckout.new(ARGV.fetch(0)).check!(qualified: ARGV.fetch(1))"
   _, diagnostic, status = Open3.capture3("/usr/bin/ruby", "-r", library, "-e", script, "--", directory, head)
   unless !status.success? && diagnostic.include?("must be run in a work tree")
     raise "Executor discarded Git's worktree diagnostic: #{diagnostic}"

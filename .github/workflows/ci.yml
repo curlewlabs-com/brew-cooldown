@@ -35,7 +35,7 @@ jobs:
       # The value comes from the same file the executor enforces.
       - name: pin Homebrew to the qualified commit
         run: |
-          commit=$(ruby -r ./lib/brew_cooldown/validated_homebrew -e 'print BrewCooldown::VALIDATED_HOMEBREW_COMMIT')
+          commit=$(ruby -r ./lib/brew_cooldown/qualified_homebrew -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT')
           repository=$(brew --repository)
           git -C "$repository" fetch --quiet origin "$commit"
           git -C "$repository" checkout --quiet --detach "$commit"

@@ -34,7 +34,7 @@ or the remaining execution cases below.
 ## Reproduce in a disposable VM
 
 The experiment uses the Homebrew checkout recorded in
-`lib/brew_cooldown/validated_homebrew.rb` and the normal `/opt/homebrew` prefix.
+`lib/brew_cooldown/qualified_homebrew.rb` and the normal `/opt/homebrew` prefix.
 It requires a Homebrew-installed `gh`, GitHub credentials for Homebrew's
 attestation verifier, and network access to Homebrew's official registry and
 GitHub. It must start without PCRE2 or ripgrep installed. The VM can otherwise
