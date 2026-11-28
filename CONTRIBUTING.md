@@ -27,7 +27,8 @@ the qualified commit, beside the shared
 and shfmt on the scripts, RuboCop on the Ruby, prettier on the Markdown, YAML
 and JSON, and the workflow lints. `script/unit-tests` parses every Ruby
 source and runs `test/unit` through Homebrew's own Ruby, so locally it needs
-only a Homebrew installation. The unit tests
+only a Homebrew installation. The runtime decision test also uses the
+`/usr/bin/ruby` macOS ships. The unit tests
 use fixed timestamps and recorded upstream responses; they install nothing and
 make no network requests.
 

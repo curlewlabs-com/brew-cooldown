@@ -2,7 +2,7 @@
 
 require "open3"
 require "tmpdir"
-require_relative "../../lib/brew_cooldown/executor/execution"
+require_relative "../../lib/brew_cooldown/homebrew_checkout"
 
 # Real git repositories stand in for Homebrew's checkout; only the identity of
 # the qualified commit is injected, since a test cannot mint a known SHA.
@@ -17,7 +17,7 @@ def git(directory, *arguments)
 end
 
 def refusal(directory, validated)
-  BrewCooldown::Executor::Execution.check_checkout!(directory, validated:)
+  BrewCooldown::HomebrewCheckout.new(directory).check!(validated:)
   nil
 rescue BrewCooldown::Executor::Refused => e
   e.message

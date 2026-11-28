@@ -11,6 +11,7 @@ require_relative "explanation"
 require_relative "event_log"
 
 module BrewCooldown
+  # Dispatches commands that run under Homebrew Ruby and prints their results.
   module CLI
     def self.run(arguments)
       log = EventLog.new
@@ -23,7 +24,7 @@ module BrewCooldown
       options = { installed: false, json: false }
       parser = OptionParser.new do |flags|
         flags.banner = "Usage: brew-cooldown plan|upgrade [scope options] | explain PACKAGE [scope options] | " \
-                       "recover [--accept-current DIGEST] [--json]"
+                       "recover [--accept-current DIGEST] [--json] | runtime-decision [--verify]"
         flags.on("--brewfile PATH", "Installed roots from a trusted Brewfile") { |value| options[:brewfile] = value }
         flags.on("--installed", "All installed Homebrew packages") { options[:installed] = true }
         flags.on("--config PATH", "Read configuration from PATH") { |value| options[:config] = value }
@@ -48,7 +49,8 @@ module BrewCooldown
         plan upgrade explain recover
       ].include?(command)
         raise ConfigurationError,
-              "Command #{command.inspect} is not available; this build supports plan, upgrade, explain and recover"
+              "Command #{command.inspect} is not available; this build supports plan, upgrade, explain, recover " \
+              "and runtime-decision"
       end
 
       if command == "recover"

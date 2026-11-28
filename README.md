@@ -13,6 +13,9 @@ What works today:
   inspects an upgrade that was interrupted. See
   [command planning](docs/command-planning.md) and
   [recovery](docs/execution-recovery.md).
+- `runtime-decision` tells a scheduler whether to keep the current Homebrew
+  runtime or run a native update. See the
+  [scheduler contract](docs/scheduled-adoption.md#scheduler-contract).
 
 What to know before relying on it:
 

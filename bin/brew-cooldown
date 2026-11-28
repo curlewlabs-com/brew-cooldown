@@ -1,7 +1,12 @@
 #!/bin/sh
 set -eu
 
+# Dispatch scheduler decisions before starting Homebrew's Ruby.
 project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+if [ "${1-}" = runtime-decision ]; then
+  shift
+  exec /usr/bin/ruby -- "$project_directory/lib/brew_cooldown/runtime_decision.rb" "$@"
+fi
 # Homebrew forwards its help flag to external commands. The nested Ruby
 # launcher must reach our argument parser instead of showing its own help.
 unset HOMEBREW_HELP
