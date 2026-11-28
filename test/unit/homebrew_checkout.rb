@@ -65,5 +65,15 @@ Dir.mktmpdir("cooldown-homebrew-checkout-") do |directory|
   raise "Release refusal lost the qualified commit: #{release}" unless release.include?(qualified)
   raise "Release was reported as a non-release: #{release}" if release.include?("not a Homebrew release")
   raise "Release refusal suggested the developer-mode repair: #{release}" if release.include?("brew developer off")
+
+  # Git can resolve the commit but refuse to inspect the worktree.
+  head = git(directory, "rev-parse", "HEAD")
+  git(directory, "config", "core.bare", "true")
+  library = File.expand_path("../../lib/brew_cooldown/homebrew_checkout.rb", __dir__)
+  script = "BrewCooldown::HomebrewCheckout.new(ARGV.fetch(0)).check!(validated: ARGV.fetch(1))"
+  _, diagnostic, status = Open3.capture3("/usr/bin/ruby", "-r", library, "-e", script, "--", directory, head)
+  unless !status.success? && diagnostic.include?("must be run in a work tree")
+    raise "Executor discarded Git's worktree diagnostic: #{diagnostic}"
+  end
 end
 puts "PASS: Homebrew checkout refusals distinguish an unqualified release from a non-release"

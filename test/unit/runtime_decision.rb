@@ -197,4 +197,10 @@ help, status = Open3.capture2e({ "HOMEBREW_BREW_FILE" => "/dev/null" }, launcher
 raise "Launcher entered Homebrew before deciding: #{help}" unless
   status.success? && help.start_with?("Usage: brew-cooldown runtime-decision")
 
+# OptionParser's implicit version handler can bypass the JSON refusal.
+output, diagnostic, status = Open3.capture3(launcher, "runtime-decision", "--version")
+unless status.exitstatus == 1 && output.empty? && JSON.parse(diagnostic).fetch("error").include?("--version")
+  raise "Unsupported option did not follow the refusal contract: #{output.inspect} #{diagnostic}"
+end
+
 puts "PASS: runtime decisions and verification read the intended checkout without updating it"

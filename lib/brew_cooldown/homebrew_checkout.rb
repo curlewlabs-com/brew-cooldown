@@ -22,7 +22,10 @@ module BrewCooldown
     end
 
     def read(arguments, config: [])
-      return Open3.capture3("git", "-C", @repository, *arguments) unless @read_only
+      unless @read_only
+        output, status = Open3.capture2("git", "-C", @repository, *arguments)
+        return [output, "", status]
+      end
 
       # The scheduler's decision binds to this checkout even inside another
       # Git command, and cannot refresh the index or fill a partial clone.

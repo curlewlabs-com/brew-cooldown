@@ -47,6 +47,8 @@ module BrewCooldown
           return 0
         end
       end
+      # The implicit version handler can abort before the JSON error handler.
+      parser.base.long.delete("version")
       parser.parse!(arguments)
       raise ArgumentError, "Unexpected arguments: #{arguments.join(" ")}" unless arguments.empty?
 
