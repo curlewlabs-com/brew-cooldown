@@ -37,7 +37,12 @@ module BrewCooldown
 
     def check_clean!(include_untracked: false)
       untracked = include_untracked ? "normal" : "no"
-      changes, _, status = read(["status", "--porcelain", "--untracked-files=#{untracked}"])
+      check_read_only_checkout! if @read_only
+      changes, diagnostic, status = read(["status", "--porcelain", "--untracked-files=#{untracked}"])
+      if @read_only && (!status.success? || !diagnostic.empty?)
+        raise Executor::Refused, "Cannot verify Homebrew checkout cleanliness: #{diagnostic.scrub.strip}"
+      end
+
       reason = include_untracked ? "Homebrew has local changes or untracked files" : "Homebrew checkout changed"
       raise Executor::Refused, reason unless status.success? && changes.empty?
     end
@@ -77,6 +82,32 @@ module BrewCooldown
       # Homebrew's update selects tags of this shape.
       # https://github.com/Homebrew/brew/blob/cdc1ca503231b9a96da64526774915d913c3ec9f/Library/Homebrew/cmd/update.sh#L263-L266
       status.success? && tags.lines.none? { |tag| tag.strip.match?(RELEASE_TAG) }
+    end
+
+    private
+
+    def check_read_only_checkout!
+      metadata = File.join(@repository, ".git")
+      if File.exist?(File.join(metadata, "commondir"))
+        raise Executor::Refused, "Runtime decision needs a standard Homebrew Git directory"
+      end
+      if Dir.children(metadata).any? { |entry| entry.start_with?("sharedindex.") }
+        # Even an optional-lock-free Git read refreshes a shared index's mtime.
+        raise Executor::Refused, "Cannot inspect Homebrew without touching its split index"
+      end
+
+      replacements, _, status = read(%w[for-each-ref --count=1 refs/replace])
+      unless status.success? && replacements.empty? && !File.exist?(File.join(metadata, "info", "grafts"))
+        raise Executor::Refused, "Cannot verify Homebrew history with replacement refs or grafts"
+      end
+
+      flags, diagnostic, status = read(%w[ls-files -v -z])
+      unless status.success? && diagnostic.empty?
+        raise Executor::Refused, "Cannot read Homebrew's Git index: #{diagnostic.scrub.strip}"
+      end
+      return unless flags.b.split("\0").any? { |entry| entry.match?(/\A[Sa-z]/) }
+
+      raise Executor::Refused, "Cannot verify Homebrew files marked skip-worktree or assume-unchanged"
     end
   end
 end

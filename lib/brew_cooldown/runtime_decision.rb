@@ -100,8 +100,13 @@ module BrewCooldown
     # An older checkout may not hold the qualified object yet. The same
     # upstream comparison used to propose qualification avoids a local fetch.
     def upstream_ancestor?(current, qualified)
-      relation, _, status = Open3.capture3("gh", "api", "--hostname", "github.com",
-                                           "repos/Homebrew/brew/compare/#{current}...#{qualified}", "--jq", ".status")
+      environment = {}
+      if ENV["GH_TOKEN"].to_s.empty? && ENV["GITHUB_TOKEN"].to_s.empty? && ENV["HOMEBREW_GITHUB_API_TOKEN"]
+        environment["GH_TOKEN"] = ENV["HOMEBREW_GITHUB_API_TOKEN"]
+      end
+      path = "repos/Homebrew/brew/compare/#{current}...#{qualified}"
+      relation, _, status = Open3.capture3(environment, "gh", "api", "--hostname", "github.com", path,
+                                           "--jq", ".status")
       raise Executor::Refused, "Official Homebrew ancestry unavailable" unless status.success?
 
       relation.strip == "ahead"

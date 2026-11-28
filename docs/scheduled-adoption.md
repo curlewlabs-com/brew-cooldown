@@ -151,32 +151,35 @@ checkout to its reviewed default branch. Run `runtime-decision` before entering
 Homebrew. Exit zero prints one line on stdout: `keep` to proceed to `upgrade`,
 or `update` to run the native update first. Exit one leaves stdout empty and
 reports the reason in a JSON event on stderr. The command reads the official
-Homebrew tags, logs the selected release and uses authenticated `gh` to check
-ancestry when the qualified commit is absent or local history is shallow.
+Homebrew tags, logs the selected release and uses GitHub CLI credentials or
+`HOMEBREW_GITHUB_API_TOKEN` to check ancestry when local history is incomplete.
+Set a deadline for the decision step and retry transient upstream read failures
+through the scheduler. Use a standard Homebrew checkout: the reader refuses
+history overrides, hidden index entries and split indexes.
 
 The scheduler owns the native update, including whether to use mirrors or
-refresh third-party taps. Before acting on `update`, ensure the native update
-selects the official release assessed by the decision. A local-only tag or a
-mirror can change the selection, and a native update can stash changes in taps.
-Inspect the checkout after a failed native update before retrying. A release
-published meanwhile can move the runtime past qualification. A failed
+refresh third-party taps. On `update`, verify that the effective native remote
+and tag selection agree with the official release recorded in the decision
+log before running the update. A local-only tag or a mirror can change the
+selection, and a native update can stash changes in taps. With that precondition
+met, the native command is:
+
+```sh
+HOMEBREW_UPDATE_TO_TAG=1 /opt/homebrew/bin/brew update --force
+```
+
+Inspect the checkout after a failed native update before retrying. After a
+successful native update, run `runtime-decision --verify`. A release published
+meanwhile can move the runtime past qualification. A failed
 `runtime-decision --verify` stops the job. Verification prints `keep` only for
 a clean checkout at the qualified commit. Keep a mismatched prefix in place
 for inspection.
 
+Proceed to package upgrades after `keep` from the decision or verification:
+
 ```sh
 set -eu
-cooldown=/path/to/brew-cooldown/bin/brew-cooldown
-decision=$("$cooldown" runtime-decision)
-case "$decision" in
-  keep) ;;
-  update)
-    HOMEBREW_UPDATE_TO_TAG=1 /opt/homebrew/bin/brew update --force
-    "$cooldown" runtime-decision --verify
-    ;;
-  *) exit 1 ;;
-esac
-exec "$cooldown" upgrade \
+exec /path/to/brew-cooldown/bin/brew-cooldown upgrade \
   --config /path/to/brew-cooldown/examples/conservative.json \
   --brewfile /path/to/Brewfile
 ```

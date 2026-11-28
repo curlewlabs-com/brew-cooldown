@@ -109,6 +109,30 @@ Dir.mktmpdir("cooldown-runtime-decision-") do |root|
 
   git(checkout, "checkout", "--quiet", "--detach", ancestor)
   expect_refusal("7.0.10 awaits qualification", decide(checkout, upstream, qualified))
+
+  # Modified files hidden from Git status must not attest a clean checkout.
+  git(checkout, "checkout", "--quiet", "--detach", qualified)
+  %w[assume-unchanged skip-worktree].each do |flag|
+    git(checkout, "update-index", "--#{flag}", "brew.sh")
+    File.write(File.join(checkout, "brew.sh"), "hidden edit\n")
+    expect_refusal(flag, decide(checkout, upstream, qualified, arguments: ["--verify"]))
+    git(checkout, "update-index", "--no-#{flag}", "brew.sh")
+    git(checkout, "restore", "brew.sh")
+  end
+
+  # A replacement ref could otherwise keep the qualified SHA and lie about
+  # what it contains.
+  git(checkout, "replace", qualified, ancestor)
+  expect_refusal("replacement refs", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  git(checkout, "replace", "-d", qualified)
+
+  # Git refreshes the backing index's mtime even without optional locks.
+  git(checkout, "update-index", "--split-index")
+  shared_index = Dir.glob(File.join(checkout, ".git", "sharedindex.*")).fetch(0)
+  old = Time.utc(2020, 1, 1)
+  File.utime(old, old, shared_index)
+  expect_refusal("split index", decide(checkout, upstream, qualified, arguments: ["--verify"]))
+  raise "Decision touched the shared index" unless File.mtime(shared_index) == old
 end
 
 launcher = File.expand_path("../../bin/brew-cooldown", __dir__)
