@@ -3,6 +3,7 @@
 # Render command results for the terminal and JSON output.
 
 require "time"
+require_relative "explanation"
 
 module BrewCooldown
   module Report
@@ -182,8 +183,8 @@ module BrewCooldown
     # package can fail the same way.
     def self.error_line(entry, label: "Error")
       if (roots = entry[:roots])
-        names = roots.map { |root| root.values_at(:kind, :tap, :name).join("/") }
-        return "#{label}: #{entry.fetch(:error)} (#{entry.fetch(:attempts)} assignments; roots: #{names.join(", ")})"
+        names = roots.map { |root| Explanation.canonical(root) }
+        return "#{label}: #{entry.fetch(:error)} (assignments attempted: #{entry.fetch(:attempts)}; roots: #{names.join(", ")})"
       end
 
       package = entry[:package]

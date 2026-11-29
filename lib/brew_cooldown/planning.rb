@@ -69,10 +69,13 @@ module BrewCooldown
       @log.call(operation: "phase", phase: "resolve")
       @resolutions = planner.plan(domains: discovery.domains, roots:)
       errors.concat(resolutions.filter_map do |resolution|
-        next unless %i[resolution_limit no_compatible_solution].include?(resolution.status)
-
-        { operation: "resolve", error: resolution.reason, roots: resolution.roots.map(&:to_h),
-          attempts: resolution.attempts }
+        case resolution.status
+        when :resolution_limit
+          { operation: "resolve", error: resolution.reason, roots: resolution.roots.map(&:to_h),
+            attempts: resolution.attempts }
+        when :no_compatible_solution
+          { operation: "resolve", error: resolution.reason }
+        end
       end)
       warnings = []
       @log.call(operation: "phase", phase: "assess_installed")

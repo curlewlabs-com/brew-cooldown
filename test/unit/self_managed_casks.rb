@@ -138,9 +138,9 @@ begin
     result = Planning.new(config: limited, scope: { brewfile: }, state_directory: directory, log:, now: NOW).call
     output = StringIO.new
     Report.print_upgrade(result, output)
-    roots = dependencies.map { |package| "#{package.kind}/#{package.tap}/#{package.name}" }
+    roots = dependencies.map { |package| "#{package.kind}:#{package.tap}/#{package.name}" }
     refusal = output.string.lines.find { |line| line.include?("Assignment budget exhausted") }
-    unless result[:status] == "incomplete" && refusal&.include?("1 assignments") &&
+    unless result[:status] == "incomplete" && refusal&.include?("assignments attempted: 1") &&
            roots.all? { |root| refusal.include?(root) }
       raise "Resolution refusal lost its assignment count or any qualified root"
     end
