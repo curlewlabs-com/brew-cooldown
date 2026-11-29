@@ -179,6 +179,11 @@ module BrewCooldown
     # error also carries the tag that failed, since several releases of one
     # package can fail the same way.
     def self.error_line(entry, label: "Error")
+      if (roots = entry[:roots])
+        names = roots.map { |root| root.values_at(:kind, :tap, :name).join("/") }
+        return "#{label}: #{entry.fetch(:error)} (#{entry.fetch(:attempts)} assignments; roots: #{names.join(", ")})"
+      end
+
       package = entry[:package]
       name = entry[:requested] || case package
                                   when String then package
