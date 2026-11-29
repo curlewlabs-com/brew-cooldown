@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Build the plan from installed inventory, discovery, and solver decisions.
+
 require_relative "config"
 require_relative "runtime_scope"
 require_relative "homebrew/scope"
@@ -67,8 +69,13 @@ module BrewCooldown
       @log.call(operation: "phase", phase: "resolve")
       @resolutions = planner.plan(domains: discovery.domains, roots:)
       errors.concat(resolutions.filter_map do |resolution|
-        { operation: "resolve", error: resolution.reason } if %i[resolution_limit
-                                                                 no_compatible_solution].include?(resolution.status)
+        case resolution.status
+        when :resolution_limit
+          { operation: "resolve", error: resolution.reason, roots: resolution.roots.map(&:to_h),
+            attempts: resolution.attempts }
+        when :no_compatible_solution
+          { operation: "resolve", error: resolution.reason }
+        end
       end)
       warnings = []
       @log.call(operation: "phase", phase: "assess_installed")

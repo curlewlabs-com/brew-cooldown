@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
+# Render command results for the terminal and JSON output.
+
 require "time"
+require_relative "explanation"
 
 module BrewCooldown
   module Report
@@ -179,6 +182,12 @@ module BrewCooldown
     # error also carries the tag that failed, since several releases of one
     # package can fail the same way.
     def self.error_line(entry, label: "Error")
+      if (roots = entry[:roots])
+        names = roots.map { |root| Explanation.canonical(root) }
+        return "#{label}: #{entry.fetch(:error)} (assignments attempted: #{entry.fetch(:attempts)}; " \
+               "roots: #{names.join(", ")})"
+      end
+
       package = entry[:package]
       name = entry[:requested] || case package
                                   when String then package
