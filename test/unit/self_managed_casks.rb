@@ -131,6 +131,20 @@ begin
       end
     end
 
+    # The managed dependencies and their retained consumer need more than
+    # one assignment. Even with no selected package, the upgrade report has
+    # to identify the roots from the planner so the failed scan can be replayed.
+    limited = Config.new({ "solver" => { "max_assignments" => 1 } }, directory: Pathname(directory))
+    result = Planning.new(config: limited, scope: { brewfile: }, state_directory: directory, log:, now: NOW).call
+    output = StringIO.new
+    Report.print_upgrade(result, output)
+    roots = dependencies.map { |package| "#{package.kind}/#{package.tap}/#{package.name}" }
+    refusal = output.string.lines.find { |line| line.include?("Assignment budget exhausted") }
+    unless result[:status] == "incomplete" && refusal&.include?("1 assignments") &&
+           roots.all? { |root| refusal.include?(root) }
+      raise "Resolution refusal lost its assignment count or any qualified root"
+    end
+
     # Self-managed-only upgrades have no executable component. This exercises
     # real dispatch, without substituting a mocked installer for safety proof.
     brewfile.write("cask \"tailscale-app\"\n")

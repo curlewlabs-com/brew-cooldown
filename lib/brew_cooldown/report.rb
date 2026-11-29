@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Render command results for the terminal and JSON output.
+
 require "time"
 
 module BrewCooldown

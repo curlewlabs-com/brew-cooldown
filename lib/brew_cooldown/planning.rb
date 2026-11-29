@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Build the plan from installed inventory, discovery, and solver decisions.
+
 require_relative "config"
 require_relative "runtime_scope"
 require_relative "homebrew/scope"

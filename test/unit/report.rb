@@ -157,21 +157,6 @@ raise "Candidate release not named in its error" unless output.string.include?("
 raise "Unreadable package not named in its error" unless output.string.include?("Error: broken: Formula unavailable")
 raise "Error without a package changed form" unless output.string.include?("Error: No compatible solution")
 
-# An exhausted search has no selected package. The error must still identify
-# the roots of the affected component so the upgrade log can guide a replay.
-resolution_limit = {
-  operation: "resolve", error: "Assignment budget exhausted", attempts: 8,
-  roots: [{ kind: :formula, tap: "homebrew/core", name: "shared" },
-          { kind: :cask, tap: "homebrew/cask", name: "shared" }]
-}
-output = StringIO.new
-BrewCooldown::Report.print_upgrade(plain.merge(status: "incomplete", errors: [resolution_limit]), output)
-expected = "Error: Assignment budget exhausted (8 assignments; " \
-           "roots: formula/homebrew/core/shared, cask/homebrew/cask/shared)"
-unless output.string.include?(expected)
-  raise "Resolution error lost its search count or qualified component roots"
-end
-
 # A refused upgrade reports without a scope; its runtime error stays unchanged.
 output = StringIO.new
 refusal = { operation: "check_runtime", error: "Homebrew checkout is not the qualified commit" }
