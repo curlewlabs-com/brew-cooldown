@@ -184,7 +184,8 @@ module BrewCooldown
     def self.error_line(entry, label: "Error")
       if (roots = entry[:roots])
         names = roots.map { |root| Explanation.canonical(root) }
-        return "#{label}: #{entry.fetch(:error)} (assignments attempted: #{entry.fetch(:attempts)}; roots: #{names.join(", ")})"
+        return "#{label}: #{entry.fetch(:error)} (assignments attempted: #{entry.fetch(:attempts)}; " \
+               "roots: #{names.join(", ")})"
       end
 
       package = entry[:package]
