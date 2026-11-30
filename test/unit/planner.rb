@@ -223,8 +223,10 @@ raise "Library left without a compatible consumer exhausted the search: #{result
 assert_version(result, "shared-lib", "1.0.0")
 assert_version(result, "holdout", "1.0.1")
 assert_version(result, "tool-12", "1.0.1")
-unless result.rejected_options.fetch(shared_upgrade.release.identity).include?("formula/homebrew/core/holdout")
-  raise "Rejected library build does not name the consumer left without a build"
+reason = result.rejected_options.fetch(shared_upgrade.release.identity)
+unless reason.include?("formula/homebrew/core/holdout 1.0.1 requires " \
+                       "formula/homebrew/core/shared-lib compatible with 1.0.0 (revision 0)")
+  raise "Rejected library build does not name the requirement it left unmet: #{reason}"
 end
 
 result = resolve([old_root, old_library], roots: ["app"], budget: 1).fetch(0)

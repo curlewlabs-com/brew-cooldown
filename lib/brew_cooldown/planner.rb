@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# Resolves each connected component of candidate builds to one compatible
+# assignment, and defines the requirement, option and resolution records the
+# resolver reads and returns.
+
 require_relative "policy"
 
 module BrewCooldown
@@ -166,19 +170,42 @@ module BrewCooldown
       required.all? do |package|
         next true if selected.key?(package)
 
+        failures = []
         viable = @domains.fetch(package, []).any? do |option|
-          option.dependencies.all? do |requirement|
-            target = selected[requirement.package]
-            target.nil? || (option.retained && target.retained) || @compatible.call(requirement, target)
-          end && consumers[package].all? do |consumer, requirement|
-            (consumer.retained && option.retained) || @compatible.call(requirement, option)
-          end
+          failure = forward_conflict(option, selected, consumers[package])
+          failures << failure if failure
+          failure.nil?
         end
         unless viable
           @last_conflict = "No #{key(package).join("/")} build is compatible with the builds selected so far"
+          @last_conflict += ": #{failures.join("; ")}" unless failures.empty?
         end
         viable
       end
+    end
+
+    # The first requirement between a candidate and the builds selected so far
+    # that cannot be met, or nil when the candidate fits them.
+    def forward_conflict(option, selected, consumers)
+      option.dependencies.each do |requirement|
+        target = selected[requirement.package]
+        return requirement_text(option, requirement) unless target.nil? || accepts?(option, requirement, target)
+      end
+      consumers.each do |consumer, requirement|
+        return requirement_text(consumer, requirement) unless accepts?(consumer, requirement, option)
+      end
+      nil
+    end
+
+    # Both the assignment check and forward checking use this one predicate,
+    # so forward checking can never prune a build the assignment would accept.
+    def accepts?(consumer, requirement, target)
+      (consumer.retained && target.retained) || @compatible.call(requirement, target)
+    end
+
+    def requirement_text(consumer, requirement)
+      "#{key(consumer.release.package).join("/")} #{consumer.release.build.version} requires " \
+        "#{key(requirement.package).join("/")} #{requirement.description}"
     end
 
     def consistent?(selected)
@@ -191,13 +218,8 @@ module BrewCooldown
                         requirement.package, []
                       )
                     end
-          compatible = targets.any? do |target|
-            (option.retained && target.retained) || @compatible.call(requirement, target)
-          end
-          unless compatible
-            @last_conflict = "#{key(package).join("/")} #{option.release.build.version} requires " \
-                             "#{key(requirement.package).join("/")} #{requirement.description}"
-          end
+          compatible = targets.any? { |target| accepts?(option, requirement, target) }
+          @last_conflict = requirement_text(option, requirement) unless compatible
           compatible
         end
       end
