@@ -143,13 +143,42 @@ module BrewCooldown
         assignment = selected.merge(package => option)
         if consistent?(assignment)
           needed = required | option.dependencies.to_set(&:package)
-          result = search(assignment, needed)
-          return result if result
+          if supported?(assignment, needed)
+            result = search(assignment, needed)
+            return result if result
+          end
         end
         @conflicts[option.release.identity] = @last_conflict if @priority.include?(package)
       end
       @rejected << signature
       nil
+    end
+
+    # Forward checking: a choice that leaves a required package with no build
+    # compatible with every choice so far fails at once. Chronological
+    # backtracking would otherwise retry each unrelated choice made in
+    # between before reaching the one that caused the failure.
+    def supported?(selected, required)
+      consumers = Hash.new { |hash, package| hash[package] = [] }
+      selected.each_value do |consumer|
+        consumer.dependencies.each { |requirement| consumers[requirement.package] << [consumer, requirement] }
+      end
+      required.all? do |package|
+        next true if selected.key?(package)
+
+        viable = @domains.fetch(package, []).any? do |option|
+          option.dependencies.all? do |requirement|
+            target = selected[requirement.package]
+            target.nil? || (option.retained && target.retained) || @compatible.call(requirement, target)
+          end && consumers[package].all? do |consumer, requirement|
+            (consumer.retained && option.retained) || @compatible.call(requirement, option)
+          end
+        end
+        unless viable
+          @last_conflict = "No #{key(package).join("/")} build is compatible with the builds selected so far"
+        end
+        viable
+      end
     end
 
     def consistent?(selected)

@@ -198,6 +198,35 @@ unless result.status == :no_compatible_solution && result.reason.include?("circu
   raise "Unexecutable cycle accepted"
 end
 
+# A shared library upgraded before its consumers is the installed shape that
+# exhausted the budget: the consumer that cannot accept the new library comes
+# last in priority order, so chronological backtracking retried every
+# combination of the independent roots in between before revisiting the
+# library. Forward checking rejects the library build when it is chosen.
+early = Time.iso8601("2026-08-01T00:00:00Z")
+late = Time.iso8601("2026-08-20T00:00:00Z")
+shared_upgrade = option("shared-lib", "1.1.0", eligible_at: early)
+shared_installed = option("shared-lib", "1.0.0", retained: true)
+tools = (1..12).flat_map do |index|
+  name = format("tool-%02d", index)
+  edge = BrewCooldown::RuntimeRequirement.new(package: package("shared-lib"))
+  [option(name, "1.0.1", dependencies: [edge], eligible_at: Time.iso8601("2026-08-10T00:00:00Z")),
+   option(name, "1.0.0", retained: true, dependencies: [edge])]
+end
+holdout_installed = option("holdout", "1.0.0", retained: true, dependencies: [requirement("shared-lib", "1.0.0")])
+holdout_upgrade = option("holdout", "1.0.1", eligible_at: late, dependencies: [requirement("shared-lib", "1.0.0")])
+names = ["shared-lib", "holdout", *(1..12).map { |index| format("tool-%02d", index) }]
+result = resolve([shared_upgrade, shared_installed, *tools, holdout_installed, holdout_upgrade],
+                 roots: names, budget: 200).fetch(0)
+raise "Library left without a compatible consumer exhausted the search: #{result.status}" unless
+  result.status == :resolved
+assert_version(result, "shared-lib", "1.0.0")
+assert_version(result, "holdout", "1.0.1")
+assert_version(result, "tool-12", "1.0.1")
+unless result.rejected_options.fetch(shared_upgrade.release.identity).include?("formula/homebrew/core/holdout")
+  raise "Rejected library build does not name the consumer left without a build"
+end
+
 result = resolve([old_root, old_library], roots: ["app"], budget: 1).fetch(0)
 raise "Search limit misreported as incompatibility" unless result.status == :resolution_limit
 raise "Budget exposed a partial assignment" unless result.selected.empty?
