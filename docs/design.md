@@ -309,8 +309,13 @@ linkage repair and assume those consumers will continue working.
 Resolve connected components of the dependency and reverse-dependency graph
 independently. Unrelated blocked components do not delay working components.
 Within a component, use deterministic backtracking with constraint propagation
-and memoized rejected assignments. Do not introduce a general package-manager
-service or invent a different interpretation of Homebrew dependencies.
+and memoized rejected assignments. After each choice, check that every
+still-unassigned required package keeps at least one build compatible with the
+choices so far, and reject the choice at once when one does not. Without that
+check, a shared library chosen early that no installed consumer can accept is
+found only after every combination of the unrelated choices made between them
+has been retried. Do not introduce a general package-manager service or invent
+a different interpretation of Homebrew dependencies.
 
 The preference order is: components with verified security fixes, then roots
 whose eligible upgrade has waited longest, then canonical package identity.

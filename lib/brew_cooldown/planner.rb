@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# Resolves each connected component of candidate builds to one compatible
+# assignment, and defines the requirement, option and resolution records the
+# resolver reads and returns.
+
 require_relative "policy"
 
 module BrewCooldown
@@ -143,8 +147,10 @@ module BrewCooldown
         assignment = selected.merge(package => option)
         if consistent?(assignment)
           needed = required | option.dependencies.to_set(&:package)
-          result = search(assignment, needed)
-          return result if result
+          if supported?(assignment, needed)
+            result = search(assignment, needed)
+            return result if result
+          end
         end
         @conflicts[option.release.identity] = @last_conflict if @priority.include?(package)
       end
@@ -152,8 +158,58 @@ module BrewCooldown
       nil
     end
 
+    # Forward checking: a choice that leaves a required package with no build
+    # compatible with every choice so far fails at once. Chronological
+    # backtracking would otherwise retry each unrelated choice made in
+    # between before reaching the one that caused the failure.
+    def supported?(selected, required)
+      consumers = Hash.new { |hash, package| hash[package] = [] }
+      selected.each_value do |consumer|
+        consumer.dependencies.each { |requirement| consumers[requirement.package] << [consumer, requirement] }
+      end
+      required.all? do |package|
+        next true if selected.key?(package)
+
+        failures = []
+        viable = @domains.fetch(package, []).any? do |option|
+          failure = forward_conflict(option, selected, consumers[package])
+          failures << failure if failure
+          failure.nil?
+        end
+        unless viable
+          @last_conflict = "No #{key(package).join("/")} build is compatible with the builds selected so far"
+          @last_conflict += ": #{failures.join("; ")}" unless failures.empty?
+        end
+        viable
+      end
+    end
+
+    # The first requirement between a candidate and the builds selected so far
+    # that cannot be met, or nil when the candidate fits them.
+    def forward_conflict(option, selected, consumers)
+      option.dependencies.each do |requirement|
+        target = selected[requirement.package]
+        return requirement_text(option, requirement) unless target.nil? || accepts?(option, requirement, target)
+      end
+      consumers.each do |consumer, requirement|
+        return requirement_text(consumer, requirement) unless accepts?(consumer, requirement, option)
+      end
+      nil
+    end
+
+    # Both the assignment check and forward checking use this one predicate,
+    # so forward checking can never prune a build the assignment would accept.
+    def accepts?(consumer, requirement, target)
+      (consumer.retained && target.retained) || @compatible.call(requirement, target)
+    end
+
+    def requirement_text(consumer, requirement)
+      "#{key(consumer.release.package).join("/")} #{consumer.release.build.version} requires " \
+        "#{key(requirement.package).join("/")} #{requirement.description}"
+    end
+
     def consistent?(selected)
-      selected.all? do |package, option|
+      selected.each_value.all? do |option|
         option.dependencies.all? do |requirement|
           targets = if selected.key?(requirement.package)
                       [selected.fetch(requirement.package)]
@@ -162,13 +218,8 @@ module BrewCooldown
                         requirement.package, []
                       )
                     end
-          compatible = targets.any? do |target|
-            (option.retained && target.retained) || @compatible.call(requirement, target)
-          end
-          unless compatible
-            @last_conflict = "#{key(package).join("/")} #{option.release.build.version} requires " \
-                             "#{key(requirement.package).join("/")} #{requirement.description}"
-          end
+          compatible = targets.any? { |target| accepts?(option, requirement, target) }
+          @last_conflict = requirement_text(option, requirement) unless compatible
           compatible
         end
       end
