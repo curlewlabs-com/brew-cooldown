@@ -218,8 +218,10 @@ holdout_upgrade = option("holdout", "1.0.1", eligible_at: late, dependencies: [r
 names = ["shared-lib", "holdout", *(1..12).map { |index| format("tool-%02d", index) }]
 result = resolve([shared_upgrade, shared_installed, *tools, holdout_installed, holdout_upgrade],
                  roots: names, budget: 200).fetch(0)
-raise "Library left without a compatible consumer exhausted the search: #{result.status}" unless
-  result.status == :resolved
+unless result.status == :resolved
+  raise "Library left without a compatible consumer exhausted the search: #{result.status}"
+end
+
 assert_version(result, "shared-lib", "1.0.0")
 assert_version(result, "holdout", "1.0.1")
 assert_version(result, "tool-12", "1.0.1")

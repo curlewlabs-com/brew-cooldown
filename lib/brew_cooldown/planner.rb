@@ -209,7 +209,7 @@ module BrewCooldown
     end
 
     def consistent?(selected)
-      selected.all? do |package, option|
+      selected.each_value.all? do |option|
         option.dependencies.all? do |requirement|
           targets = if selected.key?(requirement.package)
                       [selected.fetch(requirement.package)]
