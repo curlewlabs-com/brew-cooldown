@@ -148,9 +148,14 @@ consumer for each added target, preserving canonical kind and tap identity.
 Do not follow reverse consumers into upgrade scope; they remain compatibility
 constraints. Missing installed dependency evidence is an assessment error.
 
-Daily ordinary runs are the recommended starting point: cooldowns already
-govern routine adoption. A weekly routine schedule can be paired with daily
-`upgrade --security-only` runs.
+The recommended starting point is a monthly routine run paired with a daily
+`upgrade --security-only` run. Routine upgrades are rarely urgent, and a daily
+routine run takes each release on the day its cooldown ends: a package that
+ships often is upgraded often, including releases upstream replaced a few days
+later. A longer interval collapses several releases into one upgrade and gives
+a quick follow-up time to arrive first, while verified security fixes keep
+their daily path. The interval does not shorten the cooldowns: a release
+published just before a monthly run still waits its full cooldown.
 
 ## Identity and data ownership
 

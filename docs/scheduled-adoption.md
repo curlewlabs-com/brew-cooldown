@@ -206,12 +206,16 @@ explicit pins can produce a successful run with no installations. Missing
 scope, incomplete evidence and installation failures produce a nonzero exit
 even if independent upgrades complete.
 
-A weekly run can leave a verified security fix waiting until the next week.
-More frequent runs make the security bypass useful sooner without shortening
-routine release delays. `upgrade --security-only` limits execution to components
-containing an evidenced installed-vulnerability fix; their dependencies still
-need eligibility. Cask advisory coverage is explicitly unsupported, so this
-mode cannot promise expedited cask fixes.
+Schedule a monthly `upgrade` and a daily `upgrade --security-only`; the
+[system design](design.md#configuration) says why. A routine run alone can
+leave a verified security fix waiting until the next one, and the daily run
+makes the security bypass useful sooner without shortening routine release
+delays. `upgrade --security-only` limits execution to components containing an
+evidenced installed-vulnerability fix; their dependencies still need
+eligibility. Cask advisory coverage is explicitly unsupported, so this mode
+cannot promise expedited cask fixes: under a monthly routine run, a cask's
+security fix can wait up to a month. Schedule the routine run more often where
+that matters.
 
 Avoid overlapping package-changing Homebrew commands. After a failed run,
 inspect its diagnostics and use `brew-cooldown recover` to inspect any
