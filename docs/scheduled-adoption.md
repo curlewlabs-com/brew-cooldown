@@ -212,11 +212,13 @@ leave a verified security fix waiting until the next one, and the daily run
 makes the security bypass useful sooner without shortening routine release
 delays. `upgrade --security-only` limits execution to components containing an
 evidenced installed-vulnerability fix; their dependencies still need
-eligibility. Advisory evidence covers only `homebrew/core` formulae, so this
-mode cannot expedite fixes for trusted tap formulae or casks, nor a fix without
-supported advisory evidence. Such a fix waits for its ordinary cooldown, and a
-monthly routine run can add nearly another month before the next run
-evaluates it. Schedule the routine run more often where that matters.
+eligibility, and other age-eligible packages in such a component upgrade with
+it. Advisory evidence covers only `homebrew/core` formulae, so only their fixes
+can bypass the cooldown. A fix for a trusted tap formula or a cask, or one
+without supported advisory evidence, waits for its ordinary cooldown and, unless
+it shares a component with an evidenced fix, for the next routine run, which on
+a monthly schedule can be nearly a month later. Schedule the routine run more
+often where that matters.
 
 Avoid overlapping package-changing Homebrew commands. After a failed run,
 inspect its diagnostics and use `brew-cooldown recover` to inspect any
