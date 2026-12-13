@@ -148,9 +148,16 @@ consumer for each added target, preserving canonical kind and tap identity.
 Do not follow reverse consumers into upgrade scope; they remain compatibility
 constraints. Missing installed dependency evidence is an assessment error.
 
-Daily ordinary runs are the recommended starting point: cooldowns already
-govern routine adoption. A weekly routine schedule can be paired with daily
-`upgrade --security-only` runs.
+The recommended starting point is a monthly routine run paired with a daily
+`upgrade --security-only` run. Routine upgrades are rarely urgent, and a daily
+routine run usually finds one newly eligible release at a time: a package that
+ships often is upgraded often, including releases upstream replaced shortly
+after. A longer interval makes it likelier that several releases are eligible
+when one run evaluates them, so they collapse into one upgrade and a quick
+follow-up has time to qualify first. Fixes with supported advisory evidence,
+which covers `homebrew/core` formulae, keep their daily path. The interval does
+not shorten the cooldowns: a release published just before a monthly run still
+waits its full cooldown.
 
 ## Identity and data ownership
 
