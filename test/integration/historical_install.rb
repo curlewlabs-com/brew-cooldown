@@ -56,14 +56,22 @@ if phase == "baseline"
   bottle = Bottle.new(nil, spec, historical.tag, name: "lz4", pkg_version: PkgVersion.parse("1.9.4"))
   # Qualify the historical signature lookup without installing a Sonoma bottle
   # in the Tahoe VM. Removing the backfill lookup makes this verification fail.
-  assert(historical.send(:verified_bundle, bottle, nil), "Historical backfill attestation could not be verified")
+  assert(historical.send(:verified_bundle, bottle, {}), "Historical backfill attestation could not be verified")
   # The valid backfill is available, so falling through from an invalid
   # embedded bundle would incorrectly accept this second call.
   begin
-    historical.send(:verified_bundle, bottle, "{}")
+    historical.send(:verified_bundle, bottle, { GitHubPackages::ATTESTATION_ANNOTATION => "{}" })
     raise "Invalid embedded attestation fell through to backfill"
   rescue Homebrew::Attestation::InvalidAttestationError
     puts "Invalid embedded attestation refused before backfill"
+  end
+  [false, nil].each do |invalid|
+    refuses("invalid embedded attestation") do
+      historical.send(:verified_bundle, bottle, { GitHubPackages::ATTESTATION_ANNOTATION => invalid })
+    end
+  end
+  [nil, {}, { "attestations" => [{}] }, { "attestations" => [{ "bundle" => false }] }].each do |invalid|
+    refuses("invalid attestation list") { historical.send(:attestation_rows, invalid) }
   end
   begin
     historical.send(:attestation_json,

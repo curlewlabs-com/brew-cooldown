@@ -79,7 +79,7 @@ module BrewCooldown
         if legacy
           Homebrew::Attestation.check_core_attestation(staged)
         else
-          bundle = verified_bundle(staged, annotations[GitHubPackages::ATTESTATION_ANNOTATION])
+          bundle = verified_bundle(staged, annotations)
         end
         staged.with_verified_snapshot(staged.cached_download) do |snapshot|
           @contents = RecipeSource.from_bytes(Utils::Bottles.formula_contents(snapshot, name: @name))
@@ -115,7 +115,7 @@ module BrewCooldown
         # Historical manifests may predate embedded bundles. Supply the verified
         # bundle to this exact candidate so the native installer still performs
         # its own signature and subject verification.
-        unless legacy || annotations[GitHubPackages::ATTESTATION_ANNOTATION]
+        unless legacy || annotations.key?(GitHubPackages::ATTESTATION_ANNOTATION)
           bottle.define_singleton_method(:attestation_bundle) { bundle }
         end
         unless bottle.tab_attributes.fetch("runtime_dependencies") == runtime_dependencies
@@ -156,8 +156,15 @@ module BrewCooldown
 
       private
 
-      def verified_bundle(bottle, embedded)
-        return Homebrew::Attestation.verify_core_bottle_bundles([embedded], bottle).first if embedded
+      def verified_bundle(bottle, annotations)
+        if annotations.key?(GitHubPackages::ATTESTATION_ANNOTATION)
+          embedded = annotations.fetch(GitHubPackages::ATTESTATION_ANNOTATION)
+          unless embedded.is_a?(String) && !embedded.empty?
+            raise Refused, "Invalid embedded attestation for #{bottle.filename}"
+          end
+
+          return Homebrew::Attestation.verify_core_bottle_bundles([embedded], bottle).first
+        end
 
         # Historic manifests lack embedded bundles. GitHub retains the signed
         # records; the native verifier still decides if they name this bottle.
@@ -178,10 +185,13 @@ module BrewCooldown
           response = attestation_json(url, credentials:)
           return bundles if response.nil?
 
-          rows = response.fetch("attestations")
+          rows = attestation_rows(response)
           rows.each do |row|
-            bundle = row["bundle"] || attestation_json(row.fetch("bundle_url"))
-            raise Refused, "Missing historical attestation bundle for #{bottle.filename}" unless bundle
+            bundle = row["bundle"]
+            bundle = attestation_json(row.fetch("bundle_url")) if bundle.nil?
+            unless bundle.is_a?(Hash) && !bundle.empty?
+              raise Refused, "Invalid historical attestation bundle for #{bottle.filename}"
+            end
 
             bundles << JSON.generate(bundle)
           end
@@ -191,7 +201,21 @@ module BrewCooldown
         end
       end
 
+      def attestation_rows(response)
+        rows = response["attestations"] if response.is_a?(Hash)
+        unless rows.is_a?(Array) && rows.all? do |row|
+          row.is_a?(Hash) && (row["bundle"].is_a?(Hash) ||
+            (row["bundle"].nil? && row["bundle_url"].is_a?(String)))
+        end
+          raise Refused, "Invalid historical attestation response for #{@name}"
+        end
+
+        rows
+      end
+
       def attestation_json(url, credentials: nil)
+        raise Refused, "Invalid historical attestation endpoint" unless url.is_a?(String)
+
         uri = URI.parse(url)
         unless uri.scheme == "https" && uri.userinfo.nil? && uri.host && uri.fragment.nil?
           raise Refused, "Invalid historical attestation endpoint"
@@ -220,9 +244,14 @@ module BrewCooldown
                              "curl #{result.exit_status} #{guidance.join(' ')}"
             end
 
-            JSON.parse(response.read)
+            decoded = JSON.parse(response.read)
+            raise Refused, "Invalid historical attestation JSON for #{@name}" unless decoded.is_a?(Hash)
+
+            decoded
           end
         end
+      rescue URI::InvalidURIError, JSON::ParserError
+        raise Refused, "Invalid historical attestation response for #{@name}", cause: nil
       end
 
       def registry_json(kind, digest)
