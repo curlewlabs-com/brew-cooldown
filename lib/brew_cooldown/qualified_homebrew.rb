@@ -7,5 +7,5 @@ module BrewCooldown
   # Qualify workflow's run on the pull request that moves it (CONTRIBUTING.md).
   # The file loads without Homebrew so tooling can read the same value the
   # executor enforces.
-  QUALIFIED_HOMEBREW_COMMIT = "013bf00d550d9645bbbb3bc62071157d5069ec9f"
+  QUALIFIED_HOMEBREW_COMMIT = "32a8866f741cf6a8768c5ce368005f2c52a9b1f0"
 end

@@ -55,6 +55,10 @@ current = %w[pcre2 ripgrep].to_h { |name| [name, Formulary.factory(name)] }
 candidates = records.map { |record| BrewCooldown::Executor::Candidate.new(record).prepare }
 candidates.each do |candidate|
   formula = candidate.formula
+  # Historic fixtures predate embedded bundles; native installation must still
+  # have the signed evidence needed to verify the exact selected bottle.
+  assert(candidate.bottle.attestation_bundle, "Historical bottle missing verified attestation bundle")
+  Homebrew::Attestation.check_formula_attestation(candidate.bottle)
   assert(current.fetch(formula.name).pkg_version > formula.pkg_version, "Expected newer current #{formula.name}")
   if phase == "baseline"
     assert(formula.installed_kegs.empty?, "Baseline requires #{formula.name} absent")

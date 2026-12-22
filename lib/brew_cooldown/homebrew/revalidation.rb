@@ -80,7 +80,7 @@ module BrewCooldown
         # a cache replacement cannot inherit the plan's artifact authority.
         if verify_payload
           candidate.bottle.fetch
-          Homebrew::Attestation.check_core_attestation(candidate.bottle)
+          Homebrew::Attestation.check_formula_attestation(candidate.bottle)
           candidate.bottle.with_verified_snapshot(candidate.bottle.cached_download) { |_snapshot| nil }
         end
         release

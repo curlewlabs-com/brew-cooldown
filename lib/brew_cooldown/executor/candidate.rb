@@ -3,6 +3,8 @@
 require "formula_installer"
 require "attestation"
 require "digest"
+require "tmpdir"
+require "utils/github"
 require_relative "errors"
 require_relative "recipe_source"
 
@@ -31,12 +33,6 @@ module BrewCooldown
       end
 
       def prepare(allow_hooks: false)
-        # Homebrew bootstraps a missing gh by installing it. That installation
-        # would happen outside the evaluated plan, so ask the operator instead.
-        unless (HOMEBREW_PREFIX/"opt/gh/bin/gh").executable?
-          raise Refused, "Homebrew's gh formula is needed to verify bottle attestations; run `brew install gh`"
-        end
-
         index = registry_json("manifests", @index_sha256)
         reference = "#{@version}.#{tag}"
         reference += ".#{rebuild}" if rebuild.positive?
@@ -46,7 +42,8 @@ module BrewCooldown
         raise Refused, "ambiguous or missing platform" unless descriptors.length == 1
 
         descriptor = descriptors.fetch(0)
-        manifest = registry_json("manifests", descriptor.fetch("digest").delete_prefix("sha256:"))
+        manifest_digest = descriptor.fetch("digest").delete_prefix("sha256:")
+        manifest = registry_json("manifests", manifest_digest)
         annotations = manifest.fetch("annotations")
         unless annotations.fetch("org.opencontainers.image.ref.name") == reference
           raise Refused, "platform identity differs"
@@ -62,13 +59,13 @@ module BrewCooldown
         specification = BottleSpecification.new
         specification.root_url(DOMAIN)
         specification.rebuild(rebuild)
-        specification.sha256(cellar: HOMEBREW_CELLAR.to_s, tag.to_sym => digest)
+        specification.sha256(cellar: HOMEBREW_CELLAR.to_s, manifest_sha256: manifest_digest, tag.to_sym => digest)
         staged = Bottle.new(nil, specification, tag,
                             name: @name, pkg_version: PkgVersion.parse(@version))
         staged.fetch
         # Verify before evaluating the recipe; a matching registry hash alone
         # does not establish that Homebrew's builders produced these bytes.
-        Homebrew::Attestation.check_core_attestation(staged)
+        bundle = verified_bundle(staged, annotations[GitHubPackages::ATTESTATION_ANNOTATION])
         staged.with_verified_snapshot(staged.cached_download) do |snapshot|
           @contents = RecipeSource.from_bytes(Utils::Bottles.formula_contents(snapshot, name: @name))
           @formula = Formulary.from_contents(
@@ -85,26 +82,29 @@ module BrewCooldown
 
         formula.bottle_specification.root_url(DOMAIN)
         formula.bottle_specification.rebuild(rebuild)
-        formula.bottle_specification.sha256(cellar: HOMEBREW_CELLAR.to_s, tag.to_sym => digest)
+        formula.bottle_specification.sha256(cellar: HOMEBREW_CELLAR.to_s, manifest_sha256: manifest_digest, tag.to_sym => digest)
         @bottle = formula.bottle
         raise Refused, "bottle incompatible with this machine" unless bottle
         raise Refused, "native bottle selection differs from evaluated platform" unless bottle.tag == tag
 
-        # Keep the native Bottle and its dependency reader, but resolve its
-        # manifest by immutable digest instead of the moving version tag.
+        # The exact platform digest also lets native installation re-fetch and
+        # verify the same manifest rather than resolving a moving tag.
         resource = bottle.github_packages_manifest_resource
-        resource.url("#{DOMAIN}/#{GitHubPackages.image_formula_name(@name)}/manifests/sha256:#{@index_sha256}",
-                     using: CurlGitHubPackagesDownloadStrategy,
-                     headers: ["Accept: application/vnd.oci.image.index.v1+json"])
         resource.fetch
-        verify_digest(resource.cached_download, @index_sha256)
+        verify_digest(resource.cached_download, manifest_digest)
+        # Historical manifests may predate embedded bundles. Supply the verified
+        # bundle to this exact candidate so the native installer still performs
+        # its own signature and subject verification.
+        unless annotations[GitHubPackages::ATTESTATION_ANNOTATION]
+          bottle.define_singleton_method(:attestation_bundle) { bundle }
+        end
         unless bottle.tab_attributes.fetch("runtime_dependencies") == runtime_dependencies
           raise Refused, "runtime metadata differs"
         end
 
         # Native installers may reuse cached downloads without reattesting.
-        # The explicit check above therefore applies even to a warm cache.
-        Utils::Attestation.check_attestation(bottle)
+        # This explicit check therefore applies even to a warm cache.
+        Homebrew::Attestation.check_formula_attestation(bottle)
         puts "Prepared #{@name} #{@version}: verified official bottle and recipe"
         self
       end
@@ -131,6 +131,37 @@ module BrewCooldown
       end
 
       private
+
+      def verified_bundle(bottle, embedded)
+        return Homebrew::Attestation.verify_core_bottle_bundles([embedded], bottle).first if embedded
+
+        # Historic manifests lack the embedded bundle. Use GitHub's artifact
+        # client to obtain the signatures, then apply Homebrew's native policy.
+        bundles = download_bundles(bottle, Homebrew::Attestation::HOMEBREW_CORE_REPO)
+        bundles = download_bundles(bottle, Homebrew::Attestation::BACKFILL_REPO) if bundles.empty?
+        Homebrew::Attestation.verify_core_bottle_bundles(bundles, bottle).first
+      end
+
+      def download_bundles(bottle, repo)
+        gh = HOMEBREW_PREFIX/"opt/gh/bin/gh"
+        raise Refused, "Historical bottle attestation requires `brew install gh`" unless gh.executable?
+
+        credentials = GitHub::API.credentials
+        raise Refused, "Historical bottle attestation requires GitHub credentials" if credentials.blank?
+
+        Dir.mktmpdir("brew-cooldown-attestation-") do |directory|
+          result = SystemCommand.run(gh, args: ["attestation", "download", bottle.cached_download, "--repo", repo],
+                                     env: { "GH_TOKEN" => credentials, "GH_HOST" => "github.com" },
+                                     secrets: [credentials], print_stderr: false, chdir: directory)
+          if !result.success? && result.stderr.match?(/HTTP 404: Not Found|no attestations found/i)
+            return []
+          end
+
+          result.assert_success!
+          digest = bottle.resource.checksum.hexdigest
+          File.readlines(File.join(directory, "sha256:#{digest}.jsonl"))
+        end
+      end
 
       def registry_json(kind, digest)
         raise Refused, "invalid registry digest" unless digest.match?(/\A[0-9a-f]{64}\z/)
