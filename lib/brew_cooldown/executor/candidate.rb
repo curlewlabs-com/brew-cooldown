@@ -3,6 +3,7 @@
 require "formula_installer"
 require "attestation"
 require "digest"
+require "tempfile"
 require "utils/curl"
 require "uri"
 require "utils/github"
@@ -177,18 +178,20 @@ module BrewCooldown
         headers = credentials ? ["--header", "Authorization: Bearer #{credentials}"] : []
         # Curl retries transport failures and transient HTTP responses, including
         # Retry-After, inside its overall request budget. Do not log signed URLs.
-        result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
-                                         "--retry-all-errors", "--retry-connrefused", "--write-out", "\n%{http_code}",
-                                         "--header", "Accept: application/vnd.github+json", *headers, url,
-                                         secrets: [url, credentials].compact, retries: 2,
-                                         connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
-        body, _, status = result.stdout.rpartition("\n")
-        return if result.success? && status == "404"
-        unless result.success? && status == "200"
-          raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, curl #{result.exit_status}"
-        end
+        Tempfile.create("brew-cooldown-attestation-") do |response|
+          result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
+                                           "--retry-all-errors", "--retry-connrefused", "--write-out", "%{http_code}",
+                                           "--header", "Accept: application/vnd.github+json", *headers, url,
+                                           "--output", response.path, secrets: [url, credentials].compact, retries: 2,
+                                           connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
+          status = result.stdout
+          return if result.success? && status == "404"
+          unless result.success? && status == "200"
+            raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, curl #{result.exit_status}"
+          end
 
-        JSON.parse(body)
+          JSON.parse(response.read)
+        end
       end
 
       def registry_json(kind, digest)
