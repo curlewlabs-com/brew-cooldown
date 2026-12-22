@@ -35,6 +35,13 @@ module BrewCooldown
       end
 
       def prepare(allow_hooks: false)
+        # Planning is allowed before the qualified runtime is installed. Keep
+        # the prior verifier and its no-implicit-install guard on older brew.
+        legacy = Homebrew::Attestation.respond_to?(:check_core_attestation)
+        if legacy && !(HOMEBREW_PREFIX/"opt/gh/bin/gh").executable?
+          raise Refused, "Homebrew's gh formula is needed to verify bottle attestations; run `brew install gh`"
+        end
+
         index = registry_json("manifests", @index_sha256)
         reference = "#{@version}.#{tag}"
         reference += ".#{rebuild}" if rebuild.positive?
@@ -61,13 +68,19 @@ module BrewCooldown
         specification = BottleSpecification.new
         specification.root_url(DOMAIN)
         specification.rebuild(rebuild)
-        specification.sha256(cellar: HOMEBREW_CELLAR.to_s, manifest_sha256: manifest_digest, tag.to_sym => digest)
+        checksums = { cellar: HOMEBREW_CELLAR.to_s, tag.to_sym => digest }
+        checksums[:manifest_sha256] = manifest_digest unless legacy
+        specification.sha256(checksums)
         staged = Bottle.new(nil, specification, tag,
                             name: @name, pkg_version: PkgVersion.parse(@version))
         staged.fetch
         # Verify before evaluating the recipe; a matching registry hash alone
         # does not establish that Homebrew's builders produced these bytes.
-        bundle = verified_bundle(staged, annotations[GitHubPackages::ATTESTATION_ANNOTATION])
+        if legacy
+          Homebrew::Attestation.check_core_attestation(staged)
+        else
+          bundle = verified_bundle(staged, annotations[GitHubPackages::ATTESTATION_ANNOTATION])
+        end
         staged.with_verified_snapshot(staged.cached_download) do |snapshot|
           @contents = RecipeSource.from_bytes(Utils::Bottles.formula_contents(snapshot, name: @name))
           @formula = Formulary.from_contents(
@@ -84,20 +97,25 @@ module BrewCooldown
 
         formula.bottle_specification.root_url(DOMAIN)
         formula.bottle_specification.rebuild(rebuild)
-        formula.bottle_specification.sha256(cellar: HOMEBREW_CELLAR.to_s, manifest_sha256: manifest_digest, tag.to_sym => digest)
+        formula.bottle_specification.sha256(checksums)
         @bottle = formula.bottle
         raise Refused, "bottle incompatible with this machine" unless bottle
         raise Refused, "native bottle selection differs from evaluated platform" unless bottle.tag == tag
 
-        # The exact platform digest also lets native installation re-fetch and
-        # verify the same manifest rather than resolving a moving tag.
+        # On the prior runtime the native manifest reader is the index reader.
+        # The new runtime can bind directly to the verified platform manifest.
         resource = bottle.github_packages_manifest_resource
+        if legacy
+          resource.url("#{DOMAIN}/#{GitHubPackages.image_formula_name(@name)}/manifests/sha256:#{@index_sha256}",
+                       using: CurlGitHubPackagesDownloadStrategy,
+                       headers: ["Accept: application/vnd.oci.image.index.v1+json"])
+        end
         resource.fetch
-        verify_digest(resource.cached_download, manifest_digest)
+        verify_digest(resource.cached_download, legacy ? @index_sha256 : manifest_digest)
         # Historical manifests may predate embedded bundles. Supply the verified
         # bundle to this exact candidate so the native installer still performs
         # its own signature and subject verification.
-        unless annotations[GitHubPackages::ATTESTATION_ANNOTATION]
+        unless legacy || annotations[GitHubPackages::ATTESTATION_ANNOTATION]
           bottle.define_singleton_method(:attestation_bundle) { bundle }
         end
         unless bottle.tab_attributes.fetch("runtime_dependencies") == runtime_dependencies
@@ -106,7 +124,11 @@ module BrewCooldown
 
         # Native installers may reuse cached downloads without reattesting.
         # This explicit check therefore applies even to a warm cache.
-        Homebrew::Attestation.check_formula_attestation(bottle)
+        if legacy
+          Utils::Attestation.check_attestation(bottle)
+        else
+          Homebrew::Attestation.check_formula_attestation(bottle)
+        end
         puts "Prepared #{@name} #{@version}: verified official bottle and recipe"
         self
       end
@@ -179,18 +201,27 @@ module BrewCooldown
         # Curl retries transport failures and transient HTTP responses, including
         # Retry-After, inside its overall request budget. Do not log signed URLs.
         Tempfile.create("brew-cooldown-attestation-") do |response|
-          result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
-                                           "--retry-all-errors", "--retry-connrefused", "--write-out", "%{http_code}",
-                                           "--header", "Accept: application/vnd.github+json", *headers, url,
-                                           "--output", response.path, secrets: [url, credentials].compact, retries: 2,
-                                           connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
-          status = result.stdout
-          return if result.success? && status == "404"
-          unless result.success? && status == "200"
-            raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, curl #{result.exit_status}"
-          end
+          Tempfile.create("brew-cooldown-headers-") do |response_headers|
+            result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
+                                             "--retry-all-errors", "--retry-connrefused", "--write-out", "%{http_code}",
+                                             "--header", "Accept: application/vnd.github+json", *headers, url,
+                                             "--output", response.path, "--dump-header", response_headers.path,
+                                             secrets: [url, credentials].compact, retries: 2,
+                                             connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
+            status = result.stdout
+            return if result.success? && status == "404"
+            unless result.success? && status == "200"
+              fields = Utils::Curl.parse_curl_output(response_headers.read).fetch(:responses).last&.fetch(:headers) || {}
+              guidance = %w[retry-after x-ratelimit-reset].filter_map do |header|
+                value = Array(fields[header]).last
+                "#{header}=#{value}" if value&.match?(/\A\d+\z/)
+              end
+              raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, " \
+                             "curl #{result.exit_status} #{guidance.join(' ')}"
+            end
 
-          JSON.parse(response.read)
+            JSON.parse(response.read)
+          end
         end
       end
 

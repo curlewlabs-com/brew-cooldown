@@ -57,6 +57,22 @@ if phase == "baseline"
   # Qualify the historical signature lookup without installing a Sonoma bottle
   # in the Tahoe VM. Removing the backfill lookup makes this verification fail.
   assert(historical.send(:verified_bundle, bottle, nil), "Historical backfill attestation could not be verified")
+  # The valid backfill is available, so falling through from an invalid
+  # embedded bundle would incorrectly accept this second call.
+  begin
+    historical.send(:verified_bundle, bottle, "{}")
+    raise "Invalid embedded attestation fell through to backfill"
+  rescue Homebrew::Attestation::InvalidAttestationError
+    puts "Invalid embedded attestation refused before backfill"
+  end
+  begin
+    historical.send(:attestation_json,
+                    "https://api.github.com/repos/Homebrew/homebrew-core/attestations/sha256:#{bottle.resource.checksum.hexdigest}",
+                    credentials: "invalid-attestation-test-token")
+    raise "Credential refusal was treated as absent evidence"
+  rescue BrewCooldown::Executor::Refused => e
+    assert(e.message.include?("HTTP 401"), "Expected GitHub authentication refusal: #{e.message}")
+  end
 end
 records = JSON.parse(File.read(File.join(__dir__, "candidates.json"))).fetch(phase)
 expected_kegs = records.to_h do |record|

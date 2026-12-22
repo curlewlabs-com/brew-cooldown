@@ -30,8 +30,10 @@ What to know before relying on it:
   [explicitly trusted taps](docs/trusted-taps.md). For managed packages, untrusted
   taps and unsupported installers remain assessment errors. Native pins
   intentionally retain packages without requiring historical installer support.
-- Homebrew's `gh` formula must be installed and authenticated. It verifies
-  bottle attestations, and source history uses the same credentials.
+- Homebrew's `gh` formula must be installed and authenticated for planning on
+  older runtimes and for obtaining GitHub credentials. Current Homebrew verifies
+  bottle attestations locally; historical bundle and source-history reads use
+  GitHub credentials.
 - Homebrew's package locks do not exclude every other `brew` command. Avoid
   overlapping package-changing Homebrew commands; detected drift is reported
   with recovery commands for you to review. See the
