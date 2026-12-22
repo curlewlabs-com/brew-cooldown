@@ -13,6 +13,7 @@ require_relative "../observations"
 
 module BrewCooldown
   module HomebrewAdapter
+    # Recheck a selected plan against current policy and exact payloads before pouring.
     class Revalidation
       def initialize(config:, inventory:, prepared:, state_directory:, log:, clock:)
         @config = config

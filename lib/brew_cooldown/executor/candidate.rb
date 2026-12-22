@@ -3,7 +3,8 @@
 require "formula_installer"
 require "attestation"
 require "digest"
-require "tmpdir"
+require "utils/curl"
+require "uri"
 require "utils/github"
 require_relative "errors"
 require_relative "recipe_source"
@@ -135,32 +136,59 @@ module BrewCooldown
       def verified_bundle(bottle, embedded)
         return Homebrew::Attestation.verify_core_bottle_bundles([embedded], bottle).first if embedded
 
-        # Historic manifests lack the embedded bundle. Use GitHub's artifact
-        # client to obtain the signatures, then apply Homebrew's native policy.
+        # Historic manifests lack embedded bundles. GitHub retains the signed
+        # records; the native verifier still decides if they name this bottle.
         bundles = download_bundles(bottle, Homebrew::Attestation::HOMEBREW_CORE_REPO)
         bundles = download_bundles(bottle, Homebrew::Attestation::BACKFILL_REPO) if bundles.empty?
         Homebrew::Attestation.verify_core_bottle_bundles(bundles, bottle).first
       end
 
       def download_bundles(bottle, repo)
-        gh = HOMEBREW_PREFIX/"opt/gh/bin/gh"
-        raise Refused, "Historical bottle attestation requires `brew install gh`" unless gh.executable?
-
         credentials = GitHub::API.credentials
         raise Refused, "Historical bottle attestation requires GitHub credentials" if credentials.blank?
 
-        Dir.mktmpdir("brew-cooldown-attestation-") do |directory|
-          result = SystemCommand.run(gh, args: ["attestation", "download", bottle.cached_download, "--repo", repo],
-                                     env: { "GH_TOKEN" => credentials, "GH_HOST" => "github.com" },
-                                     secrets: [credentials], print_stderr: false, chdir: directory)
-          if !result.success? && result.stderr.match?(/HTTP 404: Not Found|no attestations found/i)
-            return []
-          end
+        digest = bottle.resource.checksum.hexdigest
+        bundles = []
+        page = 1
+        loop do
+          url = "https://api.github.com/repos/#{repo}/attestations/sha256:#{digest}?per_page=100&page=#{page}"
+          response = attestation_json(url, credentials:)
+          return bundles if response.nil?
 
-          result.assert_success!
-          digest = bottle.resource.checksum.hexdigest
-          File.readlines(File.join(directory, "sha256:#{digest}.jsonl"))
+          rows = response.fetch("attestations")
+          rows.each do |row|
+            bundle = row["bundle"] || attestation_json(row.fetch("bundle_url"))
+            raise Refused, "Missing historical attestation bundle for #{bottle.filename}" unless bundle
+
+            bundles << JSON.generate(bundle)
+          end
+          return bundles if rows.length < 100
+
+          page += 1
         end
+      end
+
+      def attestation_json(url, credentials: nil)
+        uri = URI.parse(url)
+        unless uri.scheme == "https" && uri.userinfo.nil? && uri.host && uri.fragment.nil?
+          raise Refused, "Invalid historical attestation endpoint"
+        end
+
+        headers = credentials ? ["--header", "Authorization: Bearer #{credentials}"] : []
+        # Curl retries transport failures and transient HTTP responses, including
+        # Retry-After, inside its overall request budget. Do not log signed URLs.
+        result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
+                                         "--retry-all-errors", "--retry-connrefused", "--write-out", "\n%{http_code}",
+                                         "--header", "Accept: application/vnd.github+json", *headers, url,
+                                         secrets: [url, credentials].compact, retries: 2,
+                                         connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
+        body, _, status = result.stdout.rpartition("\n")
+        return if result.success? && status == "404"
+        unless result.success? && status == "200"
+          raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, curl #{result.exit_status}"
+        end
+
+        JSON.parse(body)
       end
 
       def registry_json(kind, digest)

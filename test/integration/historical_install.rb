@@ -42,6 +42,22 @@ def refuses(description)
 end
 
 phase = ARGV.fetch(0)
+if phase == "baseline"
+  # This Sonoma bottle predates core's own attestations. Its digest has no
+  # Homebrew/core attestation; Trail of Bits published the backfill signature.
+  historical = BrewCooldown::Executor::Candidate.new(
+    "name" => "lz4", "version" => "1.9.4", "platform" => "arm64_sonoma",
+    "index_sha256" => "c9deda6dbb22a95c111187f3872a97d3a9bf18fb1c25350a07e5be14014d9ebf"
+  )
+  spec = BottleSpecification.new
+  spec.root_url(BrewCooldown::Executor::Candidate::DOMAIN)
+  spec.sha256(cellar: HOMEBREW_CELLAR.to_s,
+              arm64_sonoma: "5a8b7116d978e403c525e61794c60b43480d0afc83e499a763f7f14641bbc9b1")
+  bottle = Bottle.new(nil, spec, historical.tag, name: "lz4", pkg_version: PkgVersion.parse("1.9.4"))
+  # Qualify the historical signature lookup without installing a Sonoma bottle
+  # in the Tahoe VM. Removing the backfill lookup makes this verification fail.
+  assert(historical.send(:verified_bundle, bottle, nil), "Historical backfill attestation could not be verified")
+end
 records = JSON.parse(File.read(File.join(__dir__, "candidates.json"))).fetch(phase)
 expected_kegs = records.to_h do |record|
   [record.fetch("name"), HOMEBREW_CELLAR/record.fetch("name")/record.fetch("version")]
