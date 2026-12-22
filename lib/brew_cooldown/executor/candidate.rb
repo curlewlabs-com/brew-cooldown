@@ -227,13 +227,14 @@ module BrewCooldown
         Tempfile.create("brew-cooldown-attestation-") do |response|
           Tempfile.create("brew-cooldown-headers-") do |response_headers|
             result = Utils::Curl.curl_output("--location", "--proto", "=https", "--proto-redir", "=https",
-                                             "--retry-all-errors", "--retry-connrefused", "--write-out", "%{http_code}",
+                                             "--retry-all-errors", "--retry-connrefused", "--write-out", "%{http_code}", # rubocop:disable Style/FormatStringToken
                                              "--header", "Accept: application/vnd.github+json", *headers, url,
                                              "--output", response.path, "--dump-header", response_headers.path,
                                              secrets: [url, credentials].compact, retries: 2,
                                              connect_timeout: 5, max_time: 20, retry_max_time: 50, timeout: 60)
             status = result.stdout
-            return if result.success? && status == "404"
+            return nil if result.success? && status == "404"
+
             unless result.success? && status == "200"
               fields = Utils::Curl.parse_curl_output(response_headers.read).fetch(:responses).last&.fetch(:headers) || {}
               guidance = %w[retry-after x-ratelimit-reset].filter_map do |header|
@@ -241,7 +242,7 @@ module BrewCooldown
                 "#{header}=#{value}" if value&.match?(/\A\d+\z/)
               end
               raise Refused, "Historical attestation request failed for #{@name}: HTTP #{status}, " \
-                             "curl #{result.exit_status} #{guidance.join(' ')}"
+                             "curl #{result.exit_status} #{guidance.join(" ")}"
             end
 
             decoded = JSON.parse(response.read)
