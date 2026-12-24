@@ -5,11 +5,13 @@ require "cask/cask_loader"
 require "cask/download"
 require "digest"
 require_relative "errors"
+require_relative "recipe_source"
 
 module BrewCooldown
   module Executor
-    # An official historical recipe and its native cask download. Source and
-    # payload caches remain owned by Homebrew, including native checksum checks.
+    # An official historical recipe and its native cask download. The payload
+    # cache remains owned by Homebrew, including native checksum checks; so
+    # does the source cache when the recipe has to be fetched.
     class CaskCandidate
       attr_reader :cask, :download, :record
 
@@ -25,14 +27,15 @@ module BrewCooldown
         raise Refused, "invalid cask source checksum" unless record.fetch("source_sha256").match?(/\A[0-9a-f]{64}\z/)
       end
 
-      def load_recipe
-        source = Resource.new("cooldown-cask-source-#{record.fetch("name")}")
-        source.url("https://raw.githubusercontent.com/Homebrew/homebrew-cask/#{record.fetch("commit")}/#{record.fetch("source_path")}")
-        source.sha256(record.fetch("source_sha256"))
-        source.fetch
-        source.verify_download_integrity(source.cached_download)
-        @cask = SourceLoader.new(source.cached_download, name: record.fetch("name"),
-                                                         commit: record.fetch("commit")).load(config: nil)
+      # A caller holding the recipe's verified bytes passes them, and nothing
+      # is requested (RecipeSource.private_file).
+      def load_recipe(bytes = nil)
+        path = if bytes
+                 RecipeSource.private_file(record.fetch("source_sha256"), record.fetch("name"), bytes)
+               else
+                 fetched_source
+               end
+        @cask = SourceLoader.new(path, name: record.fetch("name"), commit: record.fetch("commit")).load(config: nil)
         unless cask.token == record.fetch("name") && cask.tap&.name == "homebrew/cask" &&
                (!record.key?("version") || cask.version.to_s == record.fetch("version"))
           raise Refused, "historical cask identity differs"
@@ -77,6 +80,15 @@ module BrewCooldown
       def install? = true
 
       private
+
+      def fetched_source
+        source = Resource.new("cooldown-cask-source-#{record.fetch("name")}")
+        source.url("https://raw.githubusercontent.com/Homebrew/homebrew-cask/#{record.fetch("commit")}/#{record.fetch("source_path")}")
+        source.sha256(record.fetch("source_sha256"))
+        source.fetch
+        source.verify_download_integrity(source.cached_download)
+        source.cached_download
+      end
 
       def installation_contract
         JSON.generate(token: cask.full_name, version: cask.version.to_s, url: cask.url.to_s,

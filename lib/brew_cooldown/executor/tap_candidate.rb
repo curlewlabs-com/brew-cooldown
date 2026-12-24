@@ -42,7 +42,15 @@ module BrewCooldown
               "invalid trusted source checksum"
       end
 
-      def load_recipe
+      # A caller holding the recipe's verified bytes passes them, and nothing
+      # is requested. No file is written: evaluation reads the bytes, and
+      # installation writes its own snapshot of them (Postinstall.with_map).
+      def load_recipe(bytes = nil)
+        if bytes
+          return evaluate_recipe(bytes, path: RecipeSource.unwritten_path(record.fetch("source_sha256"),
+                                                                          record.fetch("name")))
+        end
+
         source = Resource.new("cooldown-tap-source-#{record.fetch("name")}")
         source.url("https://raw.githubusercontent.com/#{record.fetch("repository")}/#{record.fetch("commit")}/#{record.fetch("source_path")}")
         source.sha256(record.fetch("source_sha256"))
@@ -157,8 +165,9 @@ module BrewCooldown
 
         @contents = RecipeSource.from_bytes(contents)
         tap = Tap.fetch(record.fetch("tap"))
-        # The immutable cache path prevents a later historical evaluation from
-        # reusing a class cached for today's live tap path.
+        # A path unique to these bytes, the download cache's or one keyed by
+        # digest, prevents a later historical evaluation from reusing a class
+        # cached for today's live tap path.
         @formula = Formulary.from_contents(record.fetch("name"), path, @contents, tap:)
         unless formula.full_name == "#{record.fetch("tap")}/#{record.fetch("name")}"
           raise Refused,
