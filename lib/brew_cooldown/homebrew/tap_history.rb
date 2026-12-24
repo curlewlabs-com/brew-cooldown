@@ -81,23 +81,11 @@ module BrewCooldown
         end
       end
 
-      def source_record(entry)
-        content = request("#{@api}/contents/#{path}?ref=#{entry.commit}")
-        unless content.is_a?(Hash) && content["type"] == "file" && content["path"] == path &&
-               content["encoding"] == "base64" && content["content"].is_a?(String)
-          raise RegistryError, "Historical trusted formula source is unavailable: #{entry.commit}"
-        end
-
-        bytes = content.fetch("content").delete("\n").unpack1("m0")
-        blob = Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0" + bytes)
-        raise RegistryError, "Historical trusted source blob differs" unless content["sha"] == blob
-
-        { "name" => package.name, "tap" => package.tap, "repository" => @repository,
-          "commit" => entry.commit, "source_path" => path, "source_sha256" => Digest::SHA256.hexdigest(bytes) }
-      end
+      def source_record(entry) = source(entry).first
 
       def candidate(entry)
-        Executor::TapCandidate.new(source_record(entry)).load_recipe
+        record, bytes = source(entry)
+        Executor::TapCandidate.new(record).load_recipe(bytes)
       end
 
       def verify_candidate!(candidate)
@@ -137,6 +125,22 @@ module BrewCooldown
       end
 
       private
+
+      def source(entry)
+        content = request("#{@api}/contents/#{path}?ref=#{entry.commit}")
+        unless content.is_a?(Hash) && content["type"] == "file" && content["path"] == path &&
+               content["encoding"] == "base64" && content["content"].is_a?(String)
+          raise RegistryError, "Historical trusted formula source is unavailable: #{entry.commit}"
+        end
+
+        bytes = content.fetch("content").delete("\n").unpack1("m0")
+        blob = Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0" + bytes)
+        raise RegistryError, "Historical trusted source blob differs" unless content["sha"] == blob
+
+        [{ "name" => package.name, "tap" => package.tap, "repository" => @repository,
+           "commit" => entry.commit, "source_path" => path, "source_sha256" => Digest::SHA256.hexdigest(bytes) },
+         bytes]
+      end
 
       def verify_current!
         formula = current.formula

@@ -11,8 +11,9 @@ module BrewCooldown
   module HomebrewAdapter
     CaskHistoryEntry = Data.define(:commit, :published_at)
 
-    # History is anchored to the current official API's source head. Responses
-    # live only for the invocation; exact recipes use Homebrew's resource cache.
+    # History is anchored to the current official API's source head. Responses,
+    # and the files exact recipes are evaluated from (RecipeSource.private_file),
+    # live only for the invocation.
     class CaskHistory
       API = "https://api.github.com/repos/Homebrew/homebrew-cask"
 
@@ -54,10 +55,15 @@ module BrewCooldown
       end
 
       def candidate(entry)
-        Executor::CaskCandidate.new(source_record(entry)).load_recipe
+        record, bytes = source(entry)
+        Executor::CaskCandidate.new(record).load_recipe(bytes)
       end
 
-      def source_record(entry)
+      def source_record(entry) = source(entry).first
+
+      private
+
+      def source(entry)
         path = @current.fetch("ruby_source_path")
         content = request("#{API}/contents/#{path}?ref=#{entry.commit}")
         unless content.is_a?(Hash) && content["type"] == "file" && content["path"] == path &&
@@ -69,11 +75,9 @@ module BrewCooldown
         blob = Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0" + bytes)
         raise RegistryError, "Historical cask source blob differs" unless content["sha"] == blob
 
-        { "name" => @current.fetch("token"), "commit" => entry.commit,
-          "source_path" => path, "source_sha256" => Digest::SHA256.hexdigest(bytes) }
+        [{ "name" => @current.fetch("token"), "commit" => entry.commit,
+           "source_path" => path, "source_sha256" => Digest::SHA256.hexdigest(bytes) }, bytes]
       end
-
-      private
 
       def publication_time(timestamp, commit:)
         return Time.iso8601(timestamp).utc if timestamp.is_a?(String)
