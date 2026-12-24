@@ -18,7 +18,9 @@ ambiguous paths and truncated trees fail closed. No tap is installed or updated.
 Supported recipes install checksum-bound, versioned GitHub release archives
 containing macOS binaries. Build dependencies, additional resources, patches,
 options, fetch hooks, bottles and binary linkage into Homebrew are outside this
-adapter. Those cases remain explicit failures, rather than falling through to
+adapter, as is a recipe that reads its own file while it is evaluated: planning
+evaluates the verified bytes without writing them to a file. Those cases remain
+explicit failures, rather than falling through to
 ordinary `brew upgrade`. Execution copies the selected recipe and archive into
 sandbox-protected private
 snapshots; native receipts retain the selected tap and source commit.
