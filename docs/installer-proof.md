@@ -35,9 +35,9 @@ or the remaining execution cases below.
 
 The experiment uses the Homebrew checkout recorded in
 `lib/brew_cooldown/qualified_homebrew.rb` and the normal `/opt/homebrew` prefix.
-It requires a Homebrew-installed `gh`, GitHub credentials for Homebrew's
-attestation verifier, and network access to Homebrew's official registry and
-GitHub. It must start without PCRE2 or ripgrep installed. The VM can otherwise
+It requires a Homebrew-installed `gh`, GitHub credentials for historical
+attestation and source-history retrieval, and network access to Homebrew's
+official registry and GitHub. It must start without PCRE2 or ripgrep installed. The VM can otherwise
 have its usual packages installed.
 
 `test/integration/candidates.json` pins official OCI indexes for the baseline

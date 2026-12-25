@@ -93,7 +93,11 @@ Homebrew bottle attestation verification, not from a hash alone. Reuse the
 verification Homebrew requires for the selected bottle class; using a local
 path must not disable it. Include verification results with their source and
 verifier identity in the plan. Conflicting digests, unexpected repository
-identity, or a failed required attestation reject a candidate.
+identity, or a failed required attestation reject a candidate. For a historical
+manifest without an embedded attestation, retrieve its signed bundle from
+GitHub by the bottle digest and verify it with Homebrew before loading the
+recipe. The exact native bottle retains that bundle for installation and
+revalidation.
 
 Homebrew and its official publishers remain in the trust boundary. This tool
 does not defend against a compromised Homebrew installation forging its own

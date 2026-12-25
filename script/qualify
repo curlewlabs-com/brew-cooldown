@@ -5,8 +5,8 @@ set -eu
 # Homebrew commit before QUALIFIED_HOMEBREW_COMMIT may name it. They install,
 # pin, interrupt and repair real packages, and each track expects its own fresh
 # expendable Apple Silicon VM: Homebrew at /opt/homebrew, checked out at that
-# commit, with only its gh formula installed and a GitHub token for Homebrew's
-# attestation checks. See CONTRIBUTING.md.
+# commit, with only its gh formula installed and a GitHub token for historical
+# attestation and source-history reads. See CONTRIBUTING.md.
 
 project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 brew=${HOMEBREW_BREW_FILE:-brew}

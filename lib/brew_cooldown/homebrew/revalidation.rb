@@ -13,6 +13,7 @@ require_relative "../observations"
 
 module BrewCooldown
   module HomebrewAdapter
+    # Recheck a selected plan against current policy and exact payloads before pouring.
     class Revalidation
       def initialize(config:, inventory:, prepared:, state_directory:, log:, clock:)
         @config = config
@@ -80,7 +81,11 @@ module BrewCooldown
         # a cache replacement cannot inherit the plan's artifact authority.
         if verify_payload
           candidate.bottle.fetch
-          Homebrew::Attestation.check_core_attestation(candidate.bottle)
+          if Homebrew::Attestation.respond_to?(:check_core_attestation)
+            Homebrew::Attestation.check_core_attestation(candidate.bottle)
+          else
+            Homebrew::Attestation.check_formula_attestation(candidate.bottle)
+          end
           candidate.bottle.with_verified_snapshot(candidate.bottle.cached_download) { |_snapshot| nil }
         end
         release

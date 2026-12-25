@@ -124,8 +124,9 @@ The launcher locates its Ruby files relative to itself, so copying or symlinking
 the launcher alone into another directory does not install the tool.
 
 Provision the Homebrew `gh` formula and authenticate the account that will run
-the job. Homebrew uses GitHub credentials for bottle attestations and source
-history; unauthenticated source-history requests have a smaller API allowance.
+the job. Historical bottle attestation retrieval and source-history reads use
+GitHub credentials; unauthenticated source-history requests have a smaller API
+allowance.
 An existing authenticated GitHub CLI or Homebrew's supported
 `HOMEBREW_GITHUB_API_TOKEN` environment variable supplies those credentials.
 The updater reports missing prerequisites instead of installing them during

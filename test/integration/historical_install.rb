@@ -42,6 +42,46 @@ def refuses(description)
 end
 
 phase = ARGV.fetch(0)
+if phase == "baseline"
+  # This Sonoma bottle predates core's own attestations. Its digest has no
+  # Homebrew/core attestation; Trail of Bits published the backfill signature.
+  historical = BrewCooldown::Executor::Candidate.new(
+    "name" => "lz4", "version" => "1.9.4", "platform" => "arm64_sonoma",
+    "index_sha256" => "c9deda6dbb22a95c111187f3872a97d3a9bf18fb1c25350a07e5be14014d9ebf"
+  )
+  spec = BottleSpecification.new
+  spec.root_url(BrewCooldown::Executor::Candidate::DOMAIN)
+  spec.sha256(cellar: HOMEBREW_CELLAR.to_s,
+              arm64_sonoma: "5a8b7116d978e403c525e61794c60b43480d0afc83e499a763f7f14641bbc9b1")
+  bottle = Bottle.new(nil, spec, historical.tag, name: "lz4", pkg_version: PkgVersion.parse("1.9.4"))
+  # Qualify the historical signature lookup without installing a Sonoma bottle
+  # in the Tahoe VM. Removing the backfill lookup makes this verification fail.
+  assert(historical.send(:verified_bundle, bottle, {}), "Historical backfill attestation could not be verified")
+  # The valid backfill is available, so falling through from an invalid
+  # embedded bundle would incorrectly accept this second call.
+  begin
+    historical.send(:verified_bundle, bottle, { GitHubPackages::ATTESTATION_ANNOTATION => "{}" })
+    raise "Invalid embedded attestation fell through to backfill"
+  rescue Homebrew::Attestation::InvalidAttestationError
+    puts "Invalid embedded attestation refused before backfill"
+  end
+  [false, nil].each do |invalid|
+    refuses("invalid embedded attestation") do
+      historical.send(:verified_bundle, bottle, { GitHubPackages::ATTESTATION_ANNOTATION => invalid })
+    end
+  end
+  [nil, {}, { "attestations" => [{}] }, { "attestations" => [{ "bundle" => false }] }].each do |invalid|
+    refuses("invalid attestation list") { historical.send(:attestation_rows, invalid) }
+  end
+  begin
+    historical.send(:attestation_json,
+                    "https://api.github.com/repos/Homebrew/homebrew-core/attestations/sha256:#{bottle.resource.checksum.hexdigest}",
+                    credentials: "invalid-attestation-test-token")
+    raise "Credential refusal was treated as absent evidence"
+  rescue BrewCooldown::Executor::Refused => e
+    assert(e.message.include?("HTTP 401"), "Expected GitHub authentication refusal: #{e.message}")
+  end
+end
 records = JSON.parse(File.read(File.join(__dir__, "candidates.json"))).fetch(phase)
 expected_kegs = records.to_h do |record|
   [record.fetch("name"), HOMEBREW_CELLAR/record.fetch("name")/record.fetch("version")]
@@ -55,6 +95,10 @@ current = %w[pcre2 ripgrep].to_h { |name| [name, Formulary.factory(name)] }
 candidates = records.map { |record| BrewCooldown::Executor::Candidate.new(record).prepare }
 candidates.each do |candidate|
   formula = candidate.formula
+  # Historic fixtures predate embedded bundles; native installation must still
+  # have the signed evidence needed to verify the exact selected bottle.
+  assert(candidate.bottle.attestation_bundle, "Historical bottle missing verified attestation bundle")
+  Homebrew::Attestation.check_formula_attestation(candidate.bottle)
   assert(current.fetch(formula.name).pkg_version > formula.pkg_version, "Expected newer current #{formula.name}")
   if phase == "baseline"
     assert(formula.installed_kegs.empty?, "Baseline requires #{formula.name} absent")
