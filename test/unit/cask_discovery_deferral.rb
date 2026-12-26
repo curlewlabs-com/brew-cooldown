@@ -23,12 +23,12 @@ def installed(package, version, retained: nil)
                                        retained:, receipt: "receipt", identity: Digest::SHA256.hexdigest(package.name))
 end
 
-def discover(records, directory)
+def discover(records, directory, now: NOW)
   inventory = HomebrewAdapter::InventoryResult.new(records:, errors: [], fingerprint: {})
   HomebrewAdapter::Discovery.new(inventory:, config: Config.new({}, directory: Pathname(directory)),
                                  advisories: HomebrewAdapter::Advisories.new(records: {}, validated_at: NOW),
-                                 observations: Observations.new(directory, prefix: directory, clock: -> { NOW }),
-                                 now: NOW, log: ->(**_event) {}).collect([PACKAGE])
+                                 observations: Observations.new(directory, prefix: directory, clock: -> { now }),
+                                 now:, log: ->(**_event) {}).collect([PACKAGE])
 end
 
 commits = FIXTURE.fetch("commits")
@@ -97,6 +97,12 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
     raise "Undated cask did not start its observation clock"
   end
 
+  later_time = Time.iso8601("2026-08-01T10:30:00Z")
+  later = discover(records, directory, now: later_time)
+  unless later.decisions.fetch(0).dig(:decision, :eligible_at) == clock.last
+    raise "A later discovery restarted the undated cask's clock"
+  end
+
   # Malformed recipe metadata fails assessment even while the payload waits.
   downloaded.clear
   commits.replace([dated_commit])
@@ -109,7 +115,7 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
     recipe.sub('formula: "ripgrep"', 'formula: "bad name"') => "Invalid package identity" }.each do |bytes, error|
     contents[commit] = source.merge("content" => [bytes].pack("m0"),
                                     "sha" => Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0" + bytes))
-    result = discover(records, directory)
+    result = discover(records, directory, now: later_time)
     unless downloaded.empty? && result.decisions.empty? && result.errors.one? &&
            result.errors.first.fetch(:error).include?(error)
       raise "Expected recipe refusal for #{error}: #{result.errors}"
