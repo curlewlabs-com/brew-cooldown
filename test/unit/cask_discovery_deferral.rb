@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 
-require "stringio"
 require "tmpdir"
 require_relative "../../lib/brew_cooldown/config"
 require_relative "../../lib/brew_cooldown/homebrew/discovery"
-require_relative "../../lib/brew_cooldown/report"
 
 include BrewCooldown # rubocop:disable Style/MixinUsage
 
@@ -70,6 +68,7 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
          [:cooldown, :homebrew_source_commit, Time.iso8601("2026-08-01T15:51:23Z")]
     raise "Held cask lost its official cooldown clock: #{decision}"
   end
+  raise "Held advisory coverage was assessed" unless held.fetch(:security) == { coverage: :not_assessed }
   raise "Held cask has prepared payload" if result.prepared.key?(held.fetch(:identity))
   raise "Held cask was offered to the solver" if result.domains.fetch(PACKAGE).any? do |option|
     option.release.identity == held.fetch(:identity)
@@ -78,12 +77,6 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
   planner = Planner.new(compare_builds: HomebrewAdapter::BuildOrder, compatible: HomebrewAdapter::Compatibility)
   selected = planner.plan(domains: result.domains, roots: [PACKAGE]).fetch(0).selected.fetch(PACKAGE)
   raise "Older eligible cask was lost" unless selected.release.build.version == "0.144.5" && selected.release.verified
-
-  report = { status: "assessed", scope: [], components: [], candidates: [held], installed_security: [], errors: [] }
-  output = StringIO.new
-  Report.print_explanation(report.merge(explanation: { requested: "codex", status: :selected, package: PACKAGE.to_h }),
-                           output)
-  raise "Explanation hid the unassessed advisories" unless output.string.include?("Security coverage: not_assessed")
 
   # A newly required cask has no installed version and still has to cool.
   downloaded.clear
@@ -99,22 +92,27 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
   dated_commit = commits.first
   commits.replace([dated_commit.merge("commit" => { "committer" => {} })])
   result = discover(records, directory)
-  unless downloaded == ["0.144.6"] && result.decisions.first.dig(:decision, :age_source) == :first_observation
+  clock = result.decisions.fetch(0).fetch(:decision).values_at(:status, :age_source, :eligible_at)
+  unless downloaded == ["0.144.6"] && clock == [:cooldown, :first_observation, Time.iso8601("2026-08-15T05:30:00Z")]
     raise "Undated cask did not start its observation clock"
   end
 
-  # An official recipe with no checksum is unsupported even while young.
+  # Malformed recipe metadata fails assessment even while the payload waits.
   downloaded.clear
   commits.replace([dated_commit])
   commit = commits.first.fetch("sha")
   source = contents.fetch(commit)
-  recipe = source.fetch("content").unpack1("m").sub(/^  sha256 arm:.*\n(?: {9}.*\n)+/, "  sha256 :no_check\n")
-  contents[commit] = source.merge("content" => [recipe].pack("m0"),
-                                  "sha" => Digest::SHA1.hexdigest("blob #{recipe.bytesize}\0" + recipe))
-  result = discover(records, directory)
-  unless downloaded.empty? && result.decisions.empty? && result.errors.one? &&
-         result.errors.first.fetch(:error).include?("cask needs a concrete version and checksum")
-    raise "Unsupported recipe appeared as an ordinary cooldown: #{result.decisions}, errors: #{result.errors}"
+  recipe = source.fetch("content").unpack1("m")
+  { recipe.sub(/^  url .*\n/, "") => "download URL",
+    recipe.gsub(/[0-9a-f]{64}/, "broken") => "checksum",
+    recipe.sub('formula: "ripgrep"', 'formula: "bad name"') => "Invalid package identity" }.each do |bytes, error|
+    contents[commit] = source.merge("content" => [bytes].pack("m0"),
+                                    "sha" => Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0" + bytes))
+    result = discover(records, directory)
+    unless downloaded.empty? && result.decisions.empty? && result.errors.one? &&
+           result.errors.first.fetch(:error).include?(error)
+      raise "Expected recipe refusal for #{error}: #{result.errors}"
+    end
   end
 end
 

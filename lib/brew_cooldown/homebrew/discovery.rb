@@ -216,6 +216,7 @@ module BrewCooldown
 
           CurrentCask.verify_candidate!(current, version.to_s)
 
+          dependencies = CaskEvidence.requirements(candidate.cask)
           release = CaskEvidence.release(package, candidate, published_at: entry.published_at, verified: false)
           next if defer_cask(candidate, release, baseline, policy)
 
@@ -225,7 +226,6 @@ module BrewCooldown
           assessment = @advisories.assess(release:, installed: baseline)
           decision = policy.evaluate(release:, installed: baseline, now: @now, security: assessment.evidence,
                                      first_seen:)
-          dependencies = CaskEvidence.requirements(candidate.cask)
           @domains[package] ||= []
           @domains[package] << Option.new(release:, decision:, dependencies:, compatibility_version: nil,
                                           retained: false)
