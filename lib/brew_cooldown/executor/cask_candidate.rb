@@ -45,12 +45,14 @@ module BrewCooldown
         self
       end
 
-      def prepare
-        load_recipe unless @cask
-        if cask.version.latest? || !cask.sha256.is_a?(Checksum)
+      # The strategy validates the recipe's `using:` option before any fetch.
+      def recipe_download
+        checksum = cask.sha256
+        if cask.version.latest? || !checksum.is_a?(Checksum) || !checksum.hexdigest.match?(/\A[0-9a-f]{64}\z/)
           raise Refused,
                 "cask needs a concrete version and checksum"
         end
+        raise Refused, "cask needs a download URL" if cask.url.to_s.empty?
         raise Refused, "self-updating cask is outside cooldown control" if cask.auto_updates
 
         allowed = [Cask::Artifact::Binary, Cask::Artifact::GeneratedCompletion, Cask::Artifact::Zap]
@@ -61,7 +63,12 @@ module BrewCooldown
           end.join(", ")}"
         end
 
-        @download = Cask::Download.new(cask, require_sha: true)
+        Cask::Download.new(cask, require_sha: true).tap(&:download_strategy)
+      end
+
+      def prepare
+        load_recipe unless @cask
+        @download = recipe_download
         cask.download = download.fetch
         @contract = installation_contract
         self

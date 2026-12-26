@@ -89,13 +89,15 @@ module BrewCooldown
     # verified candidate, so it is left to evaluate, as is every release the
     # clock would no longer hold. nil means evaluate decides.
     def unverified_cooldown(build:, installed:, published_at:, publication_source:, now:, security:)
-      return if installed.nil? || installed.pinned || security.installed_affected == true
+      return if installed && (installed.pinned || security.installed_affected == true)
       return unless published_at && publication_source && published_at <= now
 
-      advance = @compare_builds.call(build, installed.build)
-      return if advance.nil? || advance <= 0
+      if installed
+        advance = @compare_builds.call(build, installed.build)
+        return if advance.nil? || advance <= 0
+      end
 
-      kind = delay_kind(installed.build, build)
+      kind = delay_kind(installed&.build, build)
       eligible_at = published_at + (@delays.fetch(kind) * SECONDS_PER_DAY)
       return if now >= eligible_at
 

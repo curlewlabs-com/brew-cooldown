@@ -191,7 +191,7 @@ remains missing rather than being displayed as a confirmed rebuild.
 
 Managed cask discovery uses fresh official metadata to anchor source history
 to a Homebrew commit. Each historical recipe is bound to its Git blob, loaded
-through the native cask evaluator and paired with its verified vendor download.
+through the native cask evaluator.
 The evaluator reads the bytes of the one contents API response that proves the
 blob, so a walk across many releases never downloads a recipe a second time.
 The source commit supplies the age of that exact recipe and checksum; missing or
