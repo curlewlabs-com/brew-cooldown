@@ -104,6 +104,7 @@ Dir.mktmpdir("cooldown-cask-deferral-") do |directory|
   source = contents.fetch(commit)
   recipe = source.fetch("content").unpack1("m")
   { recipe.sub(/^  url .*\n/, "") => "download URL",
+    recipe.sub(/^  url .+/, '\0, using: :unknown') => "Unknown download strategy",
     recipe.gsub(/[0-9a-f]{64}/, "broken") => "checksum",
     recipe.sub('formula: "ripgrep"', 'formula: "bad name"') => "Invalid package identity" }.each do |bytes, error|
     contents[commit] = source.merge("content" => [bytes].pack("m0"),

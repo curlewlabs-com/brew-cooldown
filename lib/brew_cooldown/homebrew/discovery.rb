@@ -255,7 +255,7 @@ module BrewCooldown
                                               security: baseline && installed_security(release.package, baseline))
         return false unless decision
 
-        candidate.verify_recipe!
+        candidate.recipe_download
         record_deferral(release.package, build: release.build, identity: release.identity, decision:)
         true
       end
