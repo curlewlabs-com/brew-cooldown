@@ -34,6 +34,11 @@ A source commit that contains the exact recipe and download checksum provides
 publication evidence for that combination. Validate the commit's date, retain
 its immutable reference in the in-memory candidate, and use the existing
 first-observation fallback when reliable publication evidence is unavailable.
+When the commit time establishes that a cask is still cooling and no installed
+advisory evidence could allow an exception, hold it without fetching its
+payload. `explain` and JSON show its candidate security coverage as
+`not_assessed`. The payload still needs verification before the release can be
+selected or start a first-observation clock.
 Fresh current metadata and reachable history must still authorize the selected
 candidate immediately before execution. A current rollback, withdrawal or
 changed download cannot inherit an earlier plan's authorization.

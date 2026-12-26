@@ -47,6 +47,15 @@ module BrewCooldown
 
       def prepare
         load_recipe unless @cask
+        verify_recipe!
+        @download = Cask::Download.new(cask, require_sha: true)
+        cask.download = download.fetch
+        @contract = installation_contract
+        self
+      end
+
+      # Discovery can reject an unsupported recipe before its cooldown ends.
+      def verify_recipe!
         if cask.version.latest? || !cask.sha256.is_a?(Checksum)
           raise Refused,
                 "cask needs a concrete version and checksum"
@@ -55,16 +64,11 @@ module BrewCooldown
 
         allowed = [Cask::Artifact::Binary, Cask::Artifact::GeneratedCompletion, Cask::Artifact::Zap]
         unsupported = cask.artifacts.reject { |artifact| allowed.include?(artifact.class) }
-        unless unsupported.empty?
-          raise Refused, "unvalidated cask artifacts: #{unsupported.map do |artifact|
-            artifact.class.name
-          end.join(", ")}"
-        end
+        return if unsupported.empty?
 
-        @download = Cask::Download.new(cask, require_sha: true)
-        cask.download = download.fetch
-        @contract = installation_contract
-        self
+        raise Refused, "unvalidated cask artifacts: #{unsupported.map do |artifact|
+          artifact.class.name
+        end.join(", ")}"
       end
 
       def verify!

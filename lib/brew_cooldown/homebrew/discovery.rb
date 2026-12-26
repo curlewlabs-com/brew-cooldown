@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# Discovers candidate domains and records the policy decisions behind them.
+
 require_relative "registry"
 require_relative "advisories"
 require_relative "candidate_evidence"
@@ -203,6 +205,7 @@ module BrewCooldown
           return
         end
         history = CaskHistory.new(current:, log: @log)
+        policy = Policy.new(compare_builds: BuildOrder, delays: @config.delays(package))
         history.entries.each do |entry|
           candidate = history.candidate(entry)
           version = Version.new(candidate.cask.version.to_s)
@@ -213,12 +216,14 @@ module BrewCooldown
 
           CurrentCask.verify_candidate!(current, version.to_s)
 
+          release = CaskEvidence.release(package, candidate, published_at: entry.published_at, verified: false)
+          next if defer_cask(candidate, release, baseline, policy)
+
           candidate.prepare
-          release = CaskEvidence.release(package, candidate, published_at: entry.published_at)
+          release = release.with(verified: true)
           first_seen = @observations.first_seen(release, now: @now) unless release.published_at
           assessment = @advisories.assess(release:, installed: baseline)
-          decision = Policy.new(compare_builds: BuildOrder, delays: @config.delays(package))
-                           .evaluate(release:, installed: baseline, now: @now, security: assessment.evidence,
+          decision = policy.evaluate(release:, installed: baseline, now: @now, security: assessment.evidence,
                                      first_seen:)
           dependencies = CaskEvidence.requirements(candidate.cask)
           @domains[package] ||= []
@@ -241,6 +246,18 @@ module BrewCooldown
         end
       rescue StandardError => e
         record_error(package, "discover_cask_history", e)
+      end
+
+      def defer_cask(candidate, release, baseline, policy) # rubocop:disable Naming/PredicateMethod
+        decision = policy.unverified_cooldown(build: release.build, installed: baseline,
+                                              published_at: release.published_at,
+                                              publication_source: release.publication_source, now: @now,
+                                              security: baseline && installed_security(release.package, baseline))
+        return false unless decision
+
+        candidate.verify_recipe!
+        record_deferral(release.package, build: release.build, identity: release.identity, decision:)
+        true
       end
 
       def collect_tap(package, pending)
@@ -354,14 +371,18 @@ module BrewCooldown
                                               now: @now, security: installed_security(package, baseline))
         return false unless decision
 
-        @decisions << { package: package.to_h, build: build.to_h, identity: metadata.platform_sha256,
-                        decision: decision.to_h, security: { coverage: :not_assessed } }
+        record_deferral(package, build:, identity: metadata.platform_sha256, decision:)
         true
+      end
+
+      def record_deferral(package, build:, identity:, decision:)
+        @decisions << { package: package.to_h, build: build.to_h, identity:,
+                        decision: decision.to_h, security: { coverage: :not_assessed } }
       end
 
       def installed_security(package, baseline)
         @installed_security[package] ||= begin
-          formula = @inventory.records[package]&.retained&.formula
+          formula = @inventory.records[package]&.retained&.formula if package.kind == :formula
           patches = formula ? Advisories.patch_identifiers(formula) : []
           release = @domains.fetch(package).find(&:retained).release
           @advisories.assess(release:, installed: baseline, candidate_patches: patches,
