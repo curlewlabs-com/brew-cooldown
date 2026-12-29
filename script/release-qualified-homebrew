@@ -7,6 +7,11 @@ set -eu
 # decides nothing. Any other release is left for a person, and so is a tag with
 # no release, to whoever pushed it. The Homebrew release workflow runs this with
 # its job token in GH_TOKEN after its merge pass.
+#
+# The next tag is checked for just before the release is created, so a person
+# who pushes that same tag in the instant between the two is not stopped. They
+# would see this release's notes published on their tag, which are right if
+# their tag is on main's head.
 
 project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_directory"
@@ -43,8 +48,9 @@ if [ -z "$tag" ]; then
 fi
 
 gh api "repos/$repository/compare/$tag...$main" >"$work/compare.json"
-if [ "$(jq -r .status "$work/compare.json")" = identical ]; then
-  echo "main ($main) is released as $tag"
+since_tag=$(jq -r .status "$work/compare.json")
+if [ "$since_tag" = identical ]; then
+  echo "main ($main) is tagged $tag"
   exit 0
 fi
 if ! reason=$(script/qualification-only <"$work/compare.json"); then
@@ -117,10 +123,8 @@ previous=$(qualified_at "$tag")
 
 version=${tag#v}
 patch=${version##*.}
-# $tag is the newest tag, so no tag $next exists yet; a release someone has
-# started for it may, and draft releases are listed only to a token that can
-# write, as the job's can.
 next=v${version%.*}.$((patch + 1))
+# Draft releases are listed only to a token that can write, as the job's can.
 drafted=$(gh api --paginate "repos/$repository/releases" --jq ".[] | select(.tag_name == \"$next\") | .id")
 if [ -n "$drafted" ]; then
   echo "A release for $next already exists or is drafted; leaving it to whoever started it"
@@ -145,7 +149,18 @@ Homebrew $homebrew_tag at \`$commit\` is the qualified Homebrew version and comm
 EOF
 
 # Creating the release creates its tag on the commit, in one call, so this
-# never leaves a tag without its release.
+# never leaves a tag without its release. git ls-remote --exit-code exits 2
+# when nothing matches; any other failure fails the step.
+listed=0
+git ls-remote --exit-code --tags origin "refs/tags/$next" >/dev/null || listed=$?
+case $listed in
+0)
+  echo "$next already exists; leaving the release to whoever pushed it"
+  exit 0
+  ;;
+2) ;;
+*) exit "$listed" ;;
+esac
 gh release create "$next" --target "$main" --title "$next - Homebrew $homebrew_tag qualification" \
   --notes-file "$work/notes.md"
 echo "Released $next for Homebrew $homebrew_tag on $main"
