@@ -1,0 +1,21 @@
+{
+  "status": "ahead",
+  "ahead_by": 4,
+  "behind_by": 0,
+  "files": [
+    {
+      "filename": ".github/workflows/ci.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -53,7 +53,7 @@ jobs:\n       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n         with:\n           persist-credentials: false\n-      - uses: curlewlabs-com/ci-baseline@cbfc55bacf706db72a5ab961639aac01d377977f # v0.3.15\n+      - uses: curlewlabs-com/ci-baseline@85d628a0758a9c976602f39223927736e8269c8d # v0.3.16\n \n   conclusion:\n     # The one check branch protection requires, so adding or renaming a job"
+    },
+    {
+      "filename": "lib/brew_cooldown/qualified_homebrew.rb",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -7,5 +7,5 @@ module BrewCooldown\n   # Qualify workflow's run on the pull request that moves it (CONTRIBUTING.md).\n   # The file loads without Homebrew so tooling can read the same value the\n   # executor enforces.\n-  QUALIFIED_HOMEBREW_COMMIT = \"80d61bb6f2b3fcd63005e14c4bd5752ca7a81cf1\"\n+  QUALIFIED_HOMEBREW_COMMIT = \"013bf00d550d9645bbbb3bc62071157d5069ec9f\"\n end"
+    }
+  ]
+}

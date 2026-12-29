@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+# Decide whether a commit changes what runs only by moving
+# QUALIFIED_HOMEBREW_COMMIT. Standard input is GitHub's comparison of the
+# newest release tag to that commit (GET repos/OWNER/REPO/compare/TAG...COMMIT).
+# What runs is bin/ and lib/ (CONTRIBUTING.md, Releasing), so changes elsewhere,
+# such as a CI pin bump, do not count. Exits 0 when the move is the only change
+# there; otherwise prints why and exits 1. script/release-qualified-homebrew
+# releases a commit only on exit 0, so only the comparison's own positive
+# verdict passes, and input that yields none, empty or unreadable, refuses.
+
+# The comparison lists at most 300 files, so a full list may hide one; the
+# tag has to be an ancestor, or the files are not what main added since it.
+# The record is the one line the Homebrew release workflow's proposal moves.
+verdict=$(jq -r '
+  def runs: any(.filename, (.previous_filename // empty); test("^(bin|lib)/"));
+  def changed_lines: .patch // "" | split("\n")[] | select(test("^[-+]"));
+  if .status != "ahead" then "the tag is not an ancestor (comparison status \(.status))"
+  elif (.files | length) >= 300 then "the comparison lists 300 files and may hide more"
+  else [.files[] | select(runs)] as $running
+    | if ($running | map(.filename)) != ["lib/brew_cooldown/qualified_homebrew.rb"]
+      then "the bin/ and lib/ changes are not the record alone: \([$running[].filename] | join(" ") | if . == "" then "none" else . end)"
+      elif $running[0] | .status != "modified" or .additions != 1 or .deletions != 1
+        or ([changed_lines | select(test("^[-+]  QUALIFIED_HOMEBREW_COMMIT = \"[0-9a-f]{40}\"$"))] | length) != 2
+      then "lib/brew_cooldown/qualified_homebrew.rb changes more than QUALIFIED_HOMEBREW_COMMIT"
+      else "qualification-only"
+      end
+  end
+') || verdict=
+case $verdict in
+qualification-only) ;;
+"")
+  echo "the comparison could not be read"
+  exit 1
+  ;;
+*)
+  printf '%s\n' "$verdict"
+  exit 1
+  ;;
+esac

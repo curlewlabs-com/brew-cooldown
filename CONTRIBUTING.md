@@ -86,7 +86,8 @@ range is never a substitute for that run.
 
 The [Homebrew release workflow](.github/workflows/homebrew-release.yml) opens
 that pull request itself when Homebrew tags a release, and merges it on its
-first run after `qualified` passes: it runs every 15 minutes. A
+first run after `qualified` passes, and releases it as Releasing below
+describes: it runs every 15 minutes. A
 [github-cron-trigger](https://github.com/curlewlabs-com/github-cron-trigger)
 clock delivers that schedule on time, and GitHub's own schedule still runs it,
 later, when the clock is down. The workflow merges only a branch that still
@@ -134,6 +135,19 @@ newly qualified Homebrew commit is such a change and always earns one, because
 each release states the Homebrew commit `upgrade` accepts. A fix is a patch
 release. New behavior, or a changed command, option or configuration key, is a
 minor release until 1.0.
+
+The Homebrew release workflow cuts a qualification's release itself, in the
+pass that merges the proposal or a later one, when `main`'s head is that merge
+and the move of `QUALIFIED_HOMEBREW_COMMIT` is the only change under `bin/` or
+`lib/` since the newest tag
+([`script/release-qualified-homebrew`](script/release-qualified-homebrew)).
+It takes the next patch version and writes the notes below from the
+proposal's CI, CodeQL and Qualify runs, which tested the released tree: the
+merge has the proposal head's tree, and `main` held nothing the head lacked.
+Every other release takes the steps below by hand: a qualification beside a
+change in what runs, one whose merge did not keep its head's tree, and any
+minor or major release. A tag pushed without its release is left to whoever
+pushed it.
 
 1. Pick a `main` commit whose CI and CodeQL runs passed, and the Qualify run
    that passed on that tree.

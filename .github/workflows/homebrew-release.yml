@@ -3,8 +3,9 @@ name: Homebrew release
 # Keep the qualified commit on Homebrew's newest release: brew update moves a
 # stable installation to that tag, and upgrade refuses there until
 # QUALIFIED_HOMEBREW_COMMIT names it. Each run first merges a proposal whose
-# qualification passed (script/merge-homebrew-release), then proposes the newest
-# release if it is not yet qualified (script/propose-homebrew-release).
+# qualification passed (script/merge-homebrew-release) and releases a merged one
+# (script/release-qualified-homebrew), then proposes the newest release if it
+# is not yet qualified (script/propose-homebrew-release).
 on:
   schedule:
     # Homebrew tags releases at any time of day, and this line is what finds a
@@ -43,7 +44,7 @@ jobs:
   merge:
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # push proposal branches, merge qualified ones
+      contents: write # push proposal branches, merge qualified ones, release them
       pull-requests: write # merge and close proposals
       actions: read # find the Qualify runs on a proposal's head
     steps:
@@ -54,6 +55,12 @@ jobs:
           # branch is where the run read it.
           persist-credentials: true
       - run: script/merge-homebrew-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # A failed merge pass must not hold back the release of a proposal an
+      # earlier pass merged; each pass releases from what it reads.
+      - if: ${{ !cancelled() }}
+        run: script/release-qualified-homebrew
         env:
           GH_TOKEN: ${{ github.token }}
 
