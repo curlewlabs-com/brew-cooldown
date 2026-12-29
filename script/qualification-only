@@ -27,7 +27,7 @@ verdict=$(jq -r '
       else "qualification-only"
       end
   end
-') || true
+') || verdict=
 case $verdict in
 qualification-only) ;;
 "")
