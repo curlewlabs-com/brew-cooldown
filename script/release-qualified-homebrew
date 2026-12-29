@@ -1,0 +1,151 @@
+#!/bin/sh
+set -eu
+
+# Release a newly qualified Homebrew commit. CONTRIBUTING.md says one always
+# earns a patch release, and when the merge of its proposal is main's head and
+# the only change in what runs since the newest tag, cutting that release
+# decides nothing. Any other release is left for a person, and so is a tag with
+# no release, to whoever pushed it. The Homebrew release workflow runs this with
+# its job token in GH_TOKEN after its merge pass.
+
+project_directory=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$project_directory"
+constant=lib/brew_cooldown/qualified_homebrew.rb
+repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+work=$(mktemp -d)
+
+# Read the constant at a ref the way the executor does, by loading the file.
+qualified_at() {
+  gh api -H "Accept: application/vnd.github.raw" "repos/$repository/contents/$constant?ref=$1" \
+    >"$work/qualified_homebrew.rb"
+  ruby -r "$work/qualified_homebrew.rb" -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT'
+}
+
+# The newest proof of one check on the proposal's head, as "conclusion URL".
+check_on_head() {
+  gh api "repos/$repository/commits/$head/check-runs?check_name=$1" \
+    --jq "[.check_runs[] | select(.app.slug == \"$2\")] | sort_by(.started_at) | last |
+      if . == null then \"none\" elif .status != \"completed\" then \"pending\"
+      else \"\(.conclusion) \(.html_url)\" end"
+}
+
+# Everything below is proved about this one commit, and the release names it,
+# so a merge that lands meanwhile is judged on the next run against this tag.
+main=$(gh api "repos/$repository/commits/main" --jq .sha)
+# Version order, so v0.5.10 sorts above v0.5.9; sed -n 1p reads to the end,
+# so nothing upstream of it in the pipeline dies of SIGPIPE.
+tag=$(git ls-remote --tags --refs --sort=-version:refname origin 'v*.*.*' |
+  sed -n 's|^[0-9a-f]*[[:space:]]refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' |
+  sed -n 1p)
+if [ -z "$tag" ]; then
+  echo "No release tag found" >&2
+  exit 1
+fi
+
+gh api "repos/$repository/compare/$tag...$main" >"$work/compare.json"
+if [ "$(jq -r .status "$work/compare.json")" = identical ]; then
+  echo "main ($main) is released as $tag"
+  exit 0
+fi
+if ! reason=$(script/qualification-only <"$work/compare.json"); then
+  echo "main ($main) is not a qualification-only release since $tag ($reason); leaving the release for a person"
+  exit 0
+fi
+
+# The proposal's CI, CodeQL and Qualify runs prove the tree they tested, and
+# the merge itself, pushed by the job token, starts none of its own. Those
+# runs tested the pull request merged into main as it was then; when main
+# held nothing the head lacked, that is the head's tree, and the merge commit
+# has it too.
+gh api "repos/$repository/commits/$main" >"$work/commit.json"
+if [ "$(jq '.parents | length' "$work/commit.json")" != 2 ]; then
+  echo "main ($main) is not the merge of a proposal; leaving the release for a person"
+  exit 0
+fi
+base=$(jq -r '.parents[0].sha' "$work/commit.json")
+head=$(jq -r '.parents[1].sha' "$work/commit.json")
+gh api "repos/$repository/commits/$head/pulls" >"$work/pulls.json"
+proposal=$(jq -r --arg main "$main" --arg head "$head" '
+  [.[] | select(.merge_commit_sha == $main and .merged_at != null and .head.sha == $head
+    and (.head.ref | startswith("homebrew/")) and .head.repo.full_name == .base.repo.full_name)]
+  | first | if . == null then "" else "\(.number) \(.head.ref)" end' "$work/pulls.json")
+if [ -z "$proposal" ]; then
+  echo "main ($main) is not the merge of a Homebrew release proposal; leaving the release for a person"
+  exit 0
+fi
+number=${proposal%% *}
+homebrew_tag=${proposal#* homebrew/}
+relation=$(gh api "repos/$repository/compare/$base...$head" --jq .status)
+if [ "$relation" != ahead ]; then
+  echo "#$number: main had changes its head lacked, so its runs did not test the merged tree; leaving the release for a person"
+  exit 0
+fi
+head_tree=$(gh api "repos/$repository/commits/$head" --jq .commit.tree.sha)
+if [ "$head_tree" != "$(jq -r .commit.tree.sha "$work/commit.json")" ]; then
+  echo "#$number: the merge's tree is not its head's; leaving the release for a person"
+  exit 0
+fi
+ci=$(check_on_head conclusion github-actions)
+codeql=$(check_on_head CodeQL github-advanced-security)
+qualify=$(check_on_head qualified github-actions)
+for result in "CI:$ci" "CodeQL:$codeql" "Qualify:$qualify"; do
+  case ${result#*:} in
+  "success "*) ;;
+  *)
+    echo "#$number: ${result%%:*} on $head is ${result#*:}; leaving the release for a person"
+    exit 0
+    ;;
+  esac
+done
+
+# The notes name the Homebrew release by the proposal's branch, and nothing on
+# the proposal checks that the record holds that release's commit; the merge
+# pass checks it only for the merges it makes itself.
+case $homebrew_tag in
+"" | *[!0-9.]*)
+  echo "#$number: homebrew/$homebrew_tag does not name a Homebrew release; leaving the release for a person"
+  exit 0
+  ;;
+esac
+commit=$(qualified_at "$main")
+tagged=$(gh api "repos/Homebrew/brew/commits/$homebrew_tag" --jq .sha)
+if [ "$tagged" != "$commit" ]; then
+  echo "#$number: the record does not name Homebrew $homebrew_tag's commit; leaving the release for a person"
+  exit 0
+fi
+previous=$(qualified_at "$tag")
+
+version=${tag#v}
+patch=${version##*.}
+# $tag is the newest tag, so no tag $next exists yet; a release someone has
+# started for it may, and draft releases are listed only to a token that can
+# write, as the job's can.
+next=v${version%.*}.$((patch + 1))
+drafted=$(gh api --paginate "repos/$repository/releases" --jq ".[] | select(.tag_name == \"$next\") | .id")
+if [ -n "$drafted" ]; then
+  echo "A release for $next already exists or is drafted; leaving it to whoever started it"
+  exit 0
+fi
+
+cat >"$work/notes.md" <<EOF
+## Highlights
+
+Qualifies Homebrew $homebrew_tag for \`brew-cooldown upgrade\`. [Homebrew's changes since the previously qualified commit](https://github.com/Homebrew/brew/compare/$previous...$commit).
+
+## Compatibility and boundaries
+
+Homebrew $homebrew_tag at \`$commit\` is the qualified Homebrew version and commit for this release.
+
+## Verification
+
+- Released commit \`$main\`, the merge of #$number.
+- [CI](${ci#success }), [CodeQL](${codeql#success }) and [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit has the same tree, and main held nothing the head lacked.
+
+[Compare $tag to $next](https://github.com/$repository/compare/$tag...$next)
+EOF
+
+# Creating the release creates its tag on the commit, in one call, so this
+# never leaves a tag without its release.
+gh release create "$next" --target "$main" --title "$next - Homebrew $homebrew_tag qualification" \
+  --notes-file "$work/notes.md"
+echo "Released $next for Homebrew $homebrew_tag on $main"
