@@ -46,8 +46,9 @@ recorded = JSON.parse(File.read(File.join(fixtures, "qualification_only.json")))
 beside_code = JSON.parse(JSON.generate(recorded))
 beside_code["files"] << { "filename" => "lib/brew_cooldown/policy.rb", "status" => "modified",
                           "additions" => 1, "deletions" => 1 }
-released, = judge(script, JSON.generate(beside_code))
+released, reason = judge(script, JSON.generate(beside_code))
 raise "The record beside a change under lib/ passed as qualification-only" if released
+raise "The refusal did not name the lib/ change: #{reason}" unless reason.include?("lib/brew_cooldown/policy.rb")
 
 other_line = JSON.parse(JSON.generate(recorded))
 record = other_line["files"].first
@@ -56,8 +57,15 @@ record["patch"] = record["patch"].sub(/^-  QUALIFIED_HOMEBREW_COMMIT = .*$/, "- 
 original = recorded["files"].first["patch"]
 raise "The record's patch lost the lines this case replaces" if record["patch"] == original
 
-released, = judge(script, JSON.generate(other_line))
+released, reason = judge(script, JSON.generate(other_line))
 raise "An edit to another line of the record passed as qualification-only" if released
+raise "The refusal did not name the record: #{reason}" unless reason.include?("changes more than QUALIFIED_")
+
+# A comparison that arrives empty proves nothing, so it must not read as one
+# with nothing to object to.
+released, reason = judge(script, "")
+raise "An empty comparison passed as qualification-only" if released
+raise "The refusal did not say the comparison was unreadable: #{reason}" unless reason.include?("could not be read")
 
 # v0.5.8...v0.5.7: the tag is ahead of the commit, so the files list nothing
 # the commit added.
