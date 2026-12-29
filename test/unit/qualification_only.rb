@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "open3"
 
 # The Homebrew release workflow publishes an immutable release, with no one
@@ -15,7 +16,11 @@ script = File.join(project, "script/qualification-only")
 fixtures = File.join(project, "test/fixtures/release_comparisons")
 
 def verdict(script, fixture)
-  output, status = Open3.capture2(script, stdin_data: File.read(fixture))
+  judge(script, File.read(fixture))
+end
+
+def judge(script, comparison)
+  output, status = Open3.capture2(script, stdin_data: comparison)
   [status.success?, output.strip]
 end
 
@@ -33,6 +38,26 @@ raise "A CI pin bump beside the record was counted as a change in what runs: #{r
 released, reason = verdict(script, File.join(fixtures, "code_change.json"))
 raise "A change under lib/ passed as qualification-only" if released
 raise "The refusal did not name the lib/ changes: #{reason}" unless reason.include?("lib/brew_cooldown/policy.rb")
+
+# The two ways a predicate that only looked for the record would go wrong, made
+# from the 7.0.23 comparison: the move beside a change in what runs, and a
+# +1/-1 edit to another line of the record.
+recorded = JSON.parse(File.read(File.join(fixtures, "qualification_only.json")))
+beside_code = JSON.parse(JSON.generate(recorded))
+beside_code["files"] << { "filename" => "lib/brew_cooldown/policy.rb", "status" => "modified",
+                          "additions" => 1, "deletions" => 1 }
+released, = judge(script, JSON.generate(beside_code))
+raise "The record beside a change under lib/ passed as qualification-only" if released
+
+other_line = JSON.parse(JSON.generate(recorded))
+record = other_line["files"].first
+record["patch"] = record["patch"].sub(/^-  QUALIFIED_HOMEBREW_COMMIT = .*$/, "-  # executor enforces.")
+                                 .sub(/^\+  QUALIFIED_HOMEBREW_COMMIT = .*$/, "+  # executor enforces it.")
+original = recorded["files"].first["patch"]
+raise "The record's patch lost the lines this case replaces" if record["patch"] == original
+
+released, = judge(script, JSON.generate(other_line))
+raise "An edit to another line of the record passed as qualification-only" if released
 
 # v0.5.8...v0.5.7: the tag is ahead of the commit, so the files list nothing
 # the commit added.
