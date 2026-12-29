@@ -1,0 +1,14 @@
+{
+  "status": "ahead",
+  "ahead_by": 2,
+  "behind_by": 0,
+  "files": [
+    {
+      "filename": "lib/brew_cooldown/qualified_homebrew.rb",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -7,5 +7,5 @@ module BrewCooldown\n   # Qualify workflow's run on the pull request that moves it (CONTRIBUTING.md).\n   # The file loads without Homebrew so tooling can read the same value the\n   # executor enforces.\n-  QUALIFIED_HOMEBREW_COMMIT = \"32a8866f741cf6a8768c5ce368005f2c52a9b1f0\"\n+  QUALIFIED_HOMEBREW_COMMIT = \"e6713d7a42fd22bcc85260a69b1cb77f6b415bdb\"\n end"
+    }
+  ]
+}

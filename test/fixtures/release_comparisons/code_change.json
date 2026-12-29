@@ -1,0 +1,55 @@
+{
+  "status": "ahead",
+  "ahead_by": 7,
+  "behind_by": 0,
+  "files": [
+    {
+      "filename": ".github/workflows/ci.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1
+    },
+    {
+      "filename": "docs/cask-execution.md",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0
+    },
+    {
+      "filename": "docs/command-planning.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1
+    },
+    {
+      "filename": "lib/brew_cooldown/executor/cask_candidate.rb",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 4
+    },
+    {
+      "filename": "lib/brew_cooldown/homebrew/cask_evidence.rb",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2
+    },
+    {
+      "filename": "lib/brew_cooldown/homebrew/discovery.rb",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 7
+    },
+    {
+      "filename": "lib/brew_cooldown/policy.rb",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 4
+    },
+    {
+      "filename": "test/unit/cask_discovery_deferral.rb",
+      "status": "added",
+      "additions": 126,
+      "deletions": 0
+    }
+  ]
+}
