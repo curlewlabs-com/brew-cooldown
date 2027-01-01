@@ -4,7 +4,7 @@ require "json"
 require "open3"
 
 # The Homebrew release workflow reruns the failed jobs of whatever run
-# script/qualification-run picks for a proposal. A run it wrongly picks would
+# script/proposal-run picks for a proposal. A run it wrongly picks would
 # be rerun for someone else: another pull request's, a fork's, or a manual
 # dispatch someone started on purpose.
 #
@@ -12,7 +12,7 @@ require "open3"
 # proposal's head, retrieved on 2027-01-01 and trimmed with jq to the fields
 # the scripts read.
 project = File.expand_path("../..", __dir__)
-script = File.join(project, "script/qualification-run")
+script = File.join(project, "script/proposal-run")
 repository = "curlewlabs-com/brew-cooldown"
 branch = "homebrew/7.0.25"
 recorded = JSON.parse(File.read(File.join(project, "test/fixtures/qualify_runs.json")))
@@ -20,7 +20,7 @@ own = recorded["workflow_runs"].first
 
 def pick(script, repository, branch, runs)
   output, status = Open3.capture2(script, repository, branch, stdin_data: JSON.generate(runs))
-  raise "script/qualification-run failed" unless status.success?
+  raise "script/proposal-run failed" unless status.success?
 
   output.strip.empty? ? nil : JSON.parse(output)
 end

@@ -3,17 +3,18 @@
 require "json"
 require "open3"
 
-# The Homebrew release workflow reruns a proposal's failed Qualify jobs, with
-# no one looking, whenever script/qualification-lost-runners passes the
-# attempt. An attempt it wrongly passes would rerun a track that ran and
-# failed until it happened to pass, and merge a Homebrew commit on that luck.
+# The Homebrew release workflow reruns a proposal's failed Qualify or CI jobs,
+# with no one looking, whenever script/lost-runners passes the attempt. An
+# attempt it wrongly passes would rerun a job that ran and failed until it
+# happened to pass, and merge a Homebrew commit on that luck.
 #
-# The fixtures are real attempts of this repository's Qualify runs, retrieved
-# on 2027-01-01 and reduced by the same jq as script/merge-homebrew-release.
+# The fixtures are real attempts of this repository's Qualify and CI runs,
+# retrieved on 2027-01-01 and reduced by the same jq as
+# script/merge-homebrew-release.
 # Each verdict_check is the attempt's own qualified job, the newest qualified
 # check on its head until a later attempt replaced it.
 project = File.expand_path("../..", __dir__)
-script = File.join(project, "script/qualification-lost-runners")
+script = File.join(project, "script/lost-runners")
 fixtures = File.join(project, "test/fixtures/qualify_attempts")
 
 def judge(script, attempt)
@@ -93,6 +94,24 @@ unnamed.delete("verdict_check")
 rerun, = judge(script, JSON.generate(unnamed))
 raise "An attempt was rerun with no failed check named" if rerun
 
+# Which job reports the run's result is part of the input, and without it no
+# job can be set aside as the verdict.
+no_verdict_job = JSON.parse(JSON.generate(lost))
+no_verdict_job.delete("verdict_job")
+rerun, = judge(script, JSON.generate(no_verdict_job))
+raise "An attempt was rerun with no verdict job named" if rerun
+
+# The Homebrew 7.0.20 proposal's CI: its macOS unit-test job was lost, and
+# the required conclusion check failed with it. Judged against Qualify's
+# verdict job instead, that conclusion job ran and failed, so nothing reruns.
+ci_lost = File.read(File.join(project, "test/fixtures/ci_attempts/lost_unit_test.json"))
+rerun, jobs = judge(script, ci_lost)
+raise "A proposal's lost CI job was not rerun: #{jobs}" unless rerun && jobs == "unit-test"
+
+misjudged = JSON.parse(ci_lost).merge("verdict_job" => "qualified")
+rerun, = judge(script, JSON.generate(misjudged))
+raise "A CI attempt was rerun against another workflow's verdict job" if rerun
+
 # A passing attempt has nothing to rerun, and neither has one whose only
 # failure is qualified itself.
 rerun, = judge(script, fixture(fixtures, "passed"))
@@ -108,4 +127,4 @@ rerun, reason = judge(script, "")
 raise "An empty attempt was rerun" if rerun
 raise "The refusal did not say the jobs were unreadable: #{reason}" unless reason.include?("could not be read")
 
-puts "PASS: only an attempt whose every failed track lost its runner is rerun"
+puts "PASS: only an attempt whose every failed job lost its runner is rerun"
