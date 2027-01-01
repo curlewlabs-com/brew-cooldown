@@ -20,6 +20,30 @@ constant=lib/brew_cooldown/qualified_homebrew.rb
 repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 work=$(mktemp -d)
 
+# The reads a proposal's Qualify and CI reruns rest on, re-issued while GitHub
+# fails to serve them - no answer, a timeout, 429 or 5xx - and failed at once on
+# any answer (curlewlabs-com/gh-transient, which the workflow puts on
+# PYTHONPATH). A read GitHub keeps failing still fails the pass. Each retry's
+# warning, and the failure, carry the read's label ($1). The whole pass shares
+# this budget, so a read per job of a wide attempt cannot each spend a ladder:
+# at most 60 seconds' wait and a 30-second attempt a retry, about five minutes
+# in all, inside the merge job's 360-minute default timeout.
+echo 3 >"$work/retries"
+read_gh() {
+  label=$1
+  shift
+  if python3 -m gh_transient read --budget-file "$work/retries" -- "$@" 2>"$work/read_gh.err"; then
+    read_status=0
+  else
+    read_status=$?
+  fi
+  awk -v label="$label" '{
+    prefix = match($0, /^::[a-z]+::/) ? substr($0, 1, RLENGTH) : ""
+    print prefix label ": " substr($0, length(prefix) + 1)
+  }' "$work/read_gh.err" >&2
+  return "$read_status"
+}
+
 # Read the constant at a ref the way the executor does, by loading the file.
 qualified_at() {
   gh api -H "Accept: application/vnd.github.raw" "repos/$repository/contents/$constant?ref=$1" \
@@ -96,13 +120,13 @@ EOF
   # it had a runner can have been lost, so only such a job's check run
   # annotations, where GitHub says why it cancelled one in the queue, are
   # read; any other failed job refuses the rerun as it stands.
-  gh api --paginate "repos/$repository/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
+  read_gh "$1 jobs" api --paginate "repos/$repository/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
     --jq '.jobs[] | {id, name, conclusion, runner_id, steps: (.steps | length)}' >"$work/jobs"
   : >"$work/attempt"
   while read -r job <&4; do
     if printf '%s' "$job" | jq -e '.conclusion == "cancelled" and (.runner_id // 0) == 0 and .steps == 0' >/dev/null; then
       job_id=$(printf '%s' "$job" | jq .id)
-      gh api "repos/$repository/check-runs/$job_id/annotations" >"$work/annotations.json"
+      read_gh "$1 annotations" api "repos/$repository/check-runs/$job_id/annotations" >"$work/annotations.json"
       jq -c --argjson job "$job" '$job + {annotations: [.[] | {annotation_level, message}]}' \
         "$work/annotations.json" >>"$work/attempt"
     else
@@ -125,8 +149,8 @@ EOF
   # for that workflow, where it would cancel a run a push started. So the request goes only
   # while the proposal and the run are still as this pass read them. What
   # changes in the seconds between this read and the request is not covered.
-  proposal_now=$(gh pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"')
-  run_now=$(gh api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status) \(.conclusion)"')
+  proposal_now=$(read_gh "proposal recheck" pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"')
+  run_now=$(read_gh "$1 run recheck" api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status) \(.conclusion)"')
   if [ "$proposal_now" != "OPEN false $head" ] || [ "$run_now" != "$attempt completed failure" ]; then
     echo "#$number: the proposal or $1 run $run_id changed while this pass read it; the next pass reads it again"
     return
@@ -142,7 +166,7 @@ EOF
   fi
   # What GitHub did with the request, read back at once. A rerun that is not
   # there yet is reported as only that; the next pass reads the run again.
-  after_fields=$(gh api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status)"')
+  after_fields=$(read_gh "$1 rerun read-back" api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status)"')
   read -r after_attempt after_status <<EOF
 $after_fields
 EOF
@@ -219,7 +243,7 @@ while read -r number branch head draft <&3; do
     echo "#$number: behind main only in files qualification does not read"
   fi
 
-  gh api "repos/$repository/actions/workflows/qualify.yml/runs?head_sha=$head" >"$work/runs.json"
+  read_gh "Qualify runs" api "repos/$repository/actions/workflows/qualify.yml/runs?head_sha=$head" >"$work/runs.json"
   runs=$(jq .total_count "$work/runs.json")
   # The run a rerun acts on, below.
   script/proposal-run "$repository" "$branch" <"$work/runs.json" >"$work/run.json"
@@ -232,7 +256,7 @@ while read -r number branch head draft <&3; do
     fi
     continue
   fi
-  gh api "repos/$repository/commits/$head/check-runs?check_name=qualified" >"$work/qualified.json"
+  read_gh "qualified checks" api "repos/$repository/commits/$head/check-runs?check_name=qualified" >"$work/qualified.json"
   verdict=$(jq -r "$newest_check"' |
     if . == null then "none" elif .status != "completed" then "pending" else .conclusion end' "$work/qualified.json")
   case $verdict in
@@ -265,9 +289,9 @@ while read -r number branch head draft <&3; do
       # CI's conclusion is a required check, and its macOS unit tests lose
       # their runner as Qualify's tracks do; until they pass, the pull request
       # cannot be CLEAN.
-      gh api "repos/$repository/actions/workflows/ci.yml/runs?head_sha=$head" >"$work/ci_runs.json"
+      read_gh "CI runs" api "repos/$repository/actions/workflows/ci.yml/runs?head_sha=$head" >"$work/ci_runs.json"
       script/proposal-run "$repository" "$branch" <"$work/ci_runs.json" >"$work/ci_run.json"
-      gh api "repos/$repository/commits/$head/check-runs?check_name=conclusion" >"$work/ci_checks.json"
+      read_gh "conclusion checks" api "repos/$repository/commits/$head/check-runs?check_name=conclusion" >"$work/ci_checks.json"
       ci_verdict=$(jq -r "$newest_check"' |
         if . == null then "none" elif .status != "completed" then "pending" else .conclusion end' "$work/ci_checks.json")
       if [ -s "$work/ci_run.json" ] && [ "$(jq -r .status "$work/ci_run.json")" != completed ]; then
