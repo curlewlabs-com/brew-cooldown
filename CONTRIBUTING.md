@@ -144,21 +144,34 @@ each release states the Homebrew commit `upgrade` accepts. A fix is a patch
 release. New behavior, or a changed command, option or configuration key, is a
 minor release until 1.0.
 
-The Homebrew release workflow cuts a qualification's release itself, in the
-pass that merges the proposal or a later one, when `main`'s head is that merge
-and the move of `QUALIFIED_HOMEBREW_COMMIT` is the only change under `bin/` or
+The Homebrew release workflow cuts a qualification's release itself, in the pass
+that merges the proposal or a later one, when `main`'s head is that merge and
+the move of `QUALIFIED_HOMEBREW_COMMIT` is the only change under `bin/` or
 `lib/` since the newest tag
-([`script/release-qualified-homebrew`](script/release-qualified-homebrew)).
-It takes the next patch version and writes the notes below from the
-proposal's CI, CodeQL and Qualify runs, which tested the released tree: the
-merge has the proposal head's tree, and `main` held nothing the head lacked.
-Every other release takes the steps below by hand: a qualification beside a
-change in what runs, one whose merge did not keep its head's tree, and any
-minor or major release. A tag pushed without its release is left to whoever
-pushed it.
+([`script/release-qualified-homebrew`](script/release-qualified-homebrew)). It
+takes the next patch version and releases the merge. When the merge has the
+proposal head's tree, and `main` held nothing the head lacked, the notes below
+come from the proposal's CI, CodeQL and Qualify runs, which tested the released
+tree. When the workflow's own merge brought in changes `main` had gained under
+the proposal, in files no Qualify run reads
+([`script/qualification-reads`](script/qualification-reads)), the proposal's
+Qualify run still stands for it, and the workflow releases once CI and CodeQL
+pass on the merge itself: it dispatches CI there, which its own push does not
+start, and reruns the failed jobs of that run when GitHub never gave them a
+runner, the same bounded rerun a proposal's runs get. Just before it publishes
+such a release, it reads the runs on the merge and `main` again, and releases
+only if neither changed. The notes name the runs on each commit and the files
+the two trees differ in. Every other release takes the steps below by hand: a
+qualification beside a change in what runs, one whose merge brought in changes a
+Qualify run reads, one a person merged over changes `main` had gained, one whose
+CI or CodeQL on the merge failed in any other way, one where a push reached
+`main` after the merge and before its release, and any minor or major release. A
+tag pushed without its release is left to whoever pushed it.
 
 1. Pick a `main` commit whose CI and CodeQL runs passed, and the Qualify run
-   that passed on that tree.
+   that passed on that tree, or on a tree that differs from it only in files
+   [`script/qualification-reads`](script/qualification-reads) shows no Qualify
+   run reads.
 2. Tag it and push the tag:
 
    ```sh
