@@ -146,11 +146,17 @@ EOF
 
   # The request names only the run, and GitHub reruns whatever its current
   # attempt failed; a rerun also joins the pull request's concurrency group
-  # for that workflow, where it would cancel a run a push started. So the request goes only
-  # while the proposal and the run are still as this pass read them. What
-  # changes in the seconds between this read and the request is not covered.
-  proposal_now=$(read_gh "proposal recheck" pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"')
-  run_now=$(read_gh "$1 run recheck" api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status) \(.conclusion)"')
+  # for that workflow, where it would cancel a run a push started. So the
+  # request goes only while the proposal and the run are still as this pass
+  # read them. What changes in the seconds between this read and the request
+  # is not covered. These two reads are made once, not through read_gh: a
+  # retry's wait would let the proposal change behind an answer already read,
+  # and a read that fails sends no request, so the next pass is their retry.
+  if ! proposal_now=$(gh pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"') ||
+    ! run_now=$(gh api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status) \(.conclusion)"'); then
+    echo "#$number: could not read the proposal or $1 run $run_id again before the rerun; the next pass reads it again"
+    return
+  fi
   if [ "$proposal_now" != "OPEN false $head" ] || [ "$run_now" != "$attempt completed failure" ]; then
     echo "#$number: the proposal or $1 run $run_id changed while this pass read it; the next pass reads it again"
     return
