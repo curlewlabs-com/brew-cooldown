@@ -20,29 +20,10 @@ constant=lib/brew_cooldown/qualified_homebrew.rb
 repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 work=$(mktemp -d)
 
-# The reads a proposal's Qualify and CI reruns rest on, re-issued while GitHub
-# fails to serve them - no answer, a timeout, 429 or 5xx - and failed at once on
-# any answer (curlewlabs-com/gh-transient, which the workflow puts on
-# PYTHONPATH). A read GitHub keeps failing still fails the pass. Each retry's
-# warning, and the failure, carry the read's label ($1). The whole pass shares
-# this budget, so a read per job of a wide attempt cannot each spend a ladder:
-# at most 60 seconds' wait and a 30-second attempt a retry, about five minutes
-# in all, inside the merge job's 360-minute default timeout.
-echo 3 >"$work/retries"
-read_gh() {
-  label=$1
-  shift
-  if python3 -m gh_transient read --budget-file "$work/retries" -- "$@" 2>"$work/read_gh.err"; then
-    read_status=0
-  else
-    read_status=$?
-  fi
-  awk -v label="$label" '{
-    prefix = match($0, /^::[a-z]+::/) ? substr($0, 1, RLENGTH) : ""
-    print prefix label ": " substr($0, length(prefix) + 1)
-  }' "$work/read_gh.err" >&2
-  return "$read_status"
-}
+# shellcheck source=script/read-gh.sh
+. script/read-gh.sh
+# shellcheck source=script/rerun-lost-runners.sh
+. script/rerun-lost-runners.sh
 
 # Read the constant at a ref the way the executor does, by loading the file.
 qualified_at() {
@@ -50,20 +31,6 @@ qualified_at() {
     >"$work/qualified_homebrew.rb"
   ruby -r "$work/qualified_homebrew.rb" -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT'
 }
-
-# GitHub cancels a macOS job it cannot find a runner for once it has queued a
-# while, often several Qualify tracks of one attempt, or CI's unit tests, and
-# a rerun of the failed jobs then passes. That rerun needs no one, so this pass
-# requests it for the proposal's own Qualify or CI run, but only for an
-# attempt whose every failed job was lost that way (script/lost-runners): a job
-# that ran and failed is a verdict for a person. The bound covers the longest
-# streak of lost attempts a qualification here has met, and caps what a
-# lasting outage costs.
-last_attempt=8
-
-# The newest check of one name GitHub Actions wrote on a head, in the check
-# runs GET repos/OWNER/REPO/commits/HEAD/check-runs?check_name=NAME returns.
-newest_check='[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last'
 
 # One line for a proposal's own run ($2, from script/proposal-run) of a
 # workflow ($1) that has not finished. Queued is where GitHub puts a run it
@@ -89,99 +56,13 @@ EOF
   esac
 }
 
-# Rerun the failed jobs of a proposal's own run ($2, from script/proposal-run)
-# of a workflow ($1) whose newest verdict check ($3, check runs of the name of
-# its verdict job, $4) failed, for $number at $head.
-rerun_lost_runners() {
-  if [ ! -s "$2" ]; then
-    echo "#$number: $1 concluded failure on $head; leaving it for a person"
-    return
-  fi
-  run_fields=$(jq -r '"\(.id) \(.run_attempt) \(.conclusion)"' "$2")
-  read -r run_id attempt conclusion <<EOF
-$run_fields
-EOF
-  if [ "$conclusion" = action_required ]; then
-    if [ "$attempt" -gt 1 ]; then
-      # Where a rerun this job requested would wait if GitHub holds it for
-      # approval, as it holds the runs of a pull request the job token opens.
-      echo "#$number: rerun requested but not started: $1 run $run_id attempt $attempt waits for approval by someone with write access; leaving it for a person"
-    else
-      echo "#$number: $1 run $run_id waits for approval by someone with write access; leaving it for a person"
-    fi
-    return
-  fi
-  if [ "$conclusion" != failure ]; then
-    echo "#$number: $1 concluded failure on $head, and $1 run $run_id attempt $attempt $conclusion; leaving it for a person"
-    return
-  fi
-
-  # Each job reduced to what the decision reads. Only a job cancelled before
-  # it had a runner can have been lost, so only such a job's check run
-  # annotations, where GitHub says why it cancelled one in the queue, are
-  # read; any other failed job refuses the rerun as it stands.
-  read_gh "$1 jobs" api --paginate "repos/$repository/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
-    --jq '.jobs[] | {id, name, conclusion, runner_id, steps: (.steps | length)}' >"$work/jobs"
-  : >"$work/attempt"
-  while read -r job <&4; do
-    if printf '%s' "$job" | jq -e '.conclusion == "cancelled" and (.runner_id // 0) == 0 and .steps == 0' >/dev/null; then
-      job_id=$(printf '%s' "$job" | jq .id)
-      read_gh "$1 annotations" api "repos/$repository/check-runs/$job_id/annotations" >"$work/annotations.json"
-      jq -c --argjson job "$job" '$job + {annotations: [.[] | {annotation_level, message}]}' \
-        "$work/annotations.json" >>"$work/attempt"
-    else
-      printf '%s\n' "$job" >>"$work/attempt"
-    fi
-  done 4<"$work/jobs"
-  jq --slurpfile jobs "$work/attempt" --arg verdict_job "$4" \
-    "$newest_check"' | {verdict_job: $verdict_job, verdict_check: .id, jobs: $jobs}' "$3" >"$work/attempt.json"
-  if ! lost=$(script/lost-runners <"$work/attempt.json"); then
-    echo "#$number: $1 concluded failure on $head ($lost); leaving it for a person"
-    return
-  fi
-  if [ "$attempt" -ge "$last_attempt" ]; then
-    echo "#$number: $1 run $run_id attempt $attempt lost its runners for $lost, and $last_attempt is the last attempt this workflow requests; gave up, leaving it for a person"
-    return
-  fi
-
-  # The request names only the run, and GitHub reruns whatever its current
-  # attempt failed; a rerun also joins the pull request's concurrency group
-  # for that workflow, where it would cancel a run a push started. So the
-  # request goes only while the proposal and the run are still as this pass
-  # read them. What changes in the seconds between this read and the request
-  # is not covered, which is why the proposal, the one a push changes, is read
-  # last. These two reads are made once, not through read_gh: a retry's wait
-  # would let the proposal change behind an answer already read, and a read
-  # that fails sends no request, so the next pass is their retry.
-  if ! run_now=$(gh api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status) \(.conclusion)"') ||
-    ! proposal_now=$(gh pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"'); then
-    echo "#$number: could not read the proposal or $1 run $run_id again before the rerun; the next pass reads it again"
-    return
-  fi
-  if [ "$proposal_now" != "OPEN false $head" ] || [ "$run_now" != "$attempt completed failure" ]; then
-    echo "#$number: the proposal or $1 run $run_id changed while this pass read it; the next pass reads it again"
-    return
-  fi
-  # GitHub refuses a rerun for reasons of its own - a run past its rerun
-  # window, its attempt limit, a disabled workflow - with its answer in the log
-  # above this line, and a request can also fail after GitHub accepted it.
-  # Nothing records the failure: the next pass finds the rerun running if
-  # GitHub took it, and otherwise asks again until a person acts.
-  if ! gh api --method POST "repos/$repository/actions/runs/$run_id/rerun-failed-jobs" >/dev/null; then
-    echo "#$number: the request to rerun the failed jobs of $1 run $run_id attempt $attempt, lost for $lost, failed: GitHub refused it or its answer was lost; leaving it for a person, and the next pass reads the run again"
-    return
-  fi
-  # What GitHub did with the request, read back at once. A rerun that is not
-  # there yet is reported as only that; the next pass reads the run again.
-  after_fields=$(read_gh "$1 rerun read-back" api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status)"')
-  read -r after_attempt after_status <<EOF
-$after_fields
-EOF
-  if [ "$after_attempt" -gt "$attempt" ]; then
-    echo "#$number: rerun requested: attempt $attempt of $1 run $run_id lost its runners for $lost; attempt $after_attempt is $after_status"
-  else
-    echo "#$number: rerun of $1 run $run_id requested for $lost; read back at once, GitHub still reports attempt $attempt $after_status, so it is requested but not started as far as this pass can see, and the next pass reads it again"
-  fi
+# Whether the proposal is still open, ready and at the head this pass read,
+# for rerun_lost_runners: 0 when it is, 1 when it changed, 2 when it could not
+# be read.
+proposal_unchanged() {
+  proposal_now=$(gh pr view "$number" --json state,isDraft,headRefOid --jq '"\(.state) \(.isDraft) \(.headRefOid)"') ||
+    return 2
+  [ "$proposal_now" = "OPEN false $head" ]
 }
 
 # Proposals live on this repository's branches, which a fork's are not.
@@ -283,7 +164,7 @@ while read -r number branch head draft <&3; do
     echo "#$number: qualification still running"
     ;;
   failure)
-    rerun_lost_runners Qualify "$work/run.json" "$work/qualified.json" qualified
+    rerun_lost_runners Qualify "$head" "$work/run.json" "$work/qualified.json" qualified "the proposal" proposal_unchanged
     ;;
   success)
     # CLEAN also covers conflicts and the required checks; GitHub computes it
@@ -306,7 +187,7 @@ while read -r number branch head draft <&3; do
       elif [ "$ci_verdict" = failure ] || [ "$(jq -r .conclusion "$work/ci_run.json")" = action_required ]; then
         # A run held for approval has no verdict, and rerun_lost_runners says
         # who must approve it.
-        rerun_lost_runners CI "$work/ci_run.json" "$work/ci_checks.json" conclusion
+        rerun_lost_runners CI "$head" "$work/ci_run.json" "$work/ci_checks.json" conclusion "the proposal" proposal_unchanged
       else
         echo "#$number: qualified, but GitHub reports the pull request $state; trying again next run"
       fi
