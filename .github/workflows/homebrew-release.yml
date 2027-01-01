@@ -46,13 +46,13 @@ jobs:
     permissions:
       contents: write # push proposal branches, merge qualified ones, release them
       pull-requests: write # merge and close proposals
-      # The rerun of the failed jobs of a proposal's Qualify run whose every
-      # failed track GitHub never gave a runner (script/merge-homebrew-release)
-      # is the only call made with write here. It also permits cancelling,
-      # deleting and dispatching runs, disabling workflows, deleting artifacts
-      # and caches, and approving a fork's pending run, and nothing here does
-      # any of those.
-      actions: write # find the Qualify runs on a proposal's head, rerun lost tracks
+      # The rerun of the failed jobs of a proposal's own Qualify or CI run
+      # whose every failed job GitHub never gave a runner
+      # (script/merge-homebrew-release) is the only call made with write here.
+      # It also permits cancelling, deleting and dispatching runs, disabling
+      # workflows, deleting artifacts and caches, and approving a fork's pending
+      # run, and nothing here does any of those.
+      actions: write # find a proposal's Qualify and CI runs, rerun lost jobs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +60,9 @@ jobs:
           # with this checkout's token, by a push that holds only while the
           # branch is where the run read it.
           persist-credentials: true
+      # Puts gh-transient on PYTHONPATH for script/merge-homebrew-release's
+      # reads, from this action's own download, with nothing installed.
+      - uses: curlewlabs-com/gh-transient@bee604c30d49dd01e89b2fd8852a2d7c525824b9 # v0.9.1
       - run: script/merge-homebrew-release
         env:
           GH_TOKEN: ${{ github.token }}

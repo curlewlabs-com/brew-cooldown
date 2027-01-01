@@ -86,8 +86,9 @@ range is never a substitute for that run.
 
 The [Homebrew release workflow](.github/workflows/homebrew-release.yml) opens
 that pull request itself when Homebrew tags a release, and merges it on its
-first run after `qualified` passes, and releases it as Releasing below
-describes: it runs every 15 minutes. A
+first run after `qualified` passes and GitHub reports the pull request ready to
+merge, its required CI and CodeQL checks passed, and releases it as Releasing
+below describes: it runs every 15 minutes. A
 [github-cron-trigger](https://github.com/curlewlabs-com/github-cron-trigger)
 clock delivers that schedule on time, and GitHub's own schedule still runs it,
 later, when the clock is down. The workflow merges only a branch that still
@@ -98,13 +99,14 @@ qualified, the qualification still stands when `main`'s changes touch only
 files no Qualify run reads, which
 [`script/qualification-reads`](script/qualification-reads) defines; otherwise
 the workflow closes the pull request and proposes the release again from
-`main`. When a Qualify attempt fails only because GitHub cancelled tracks it
-never found a runner for, as it does when its macOS capacity runs short, the
-workflow reruns that attempt's failed jobs, a bounded number of times; a track
-that ran and failed leaves the pull request to a person
-([`script/qualification-lost-runners`](script/qualification-lost-runners)). Its
-log says when it requested a rerun, when one is running, and when one was
-requested but has not started.
+`main`. When an attempt of the pull request's Qualify run, or, once `qualified`
+has passed, of its CI run, fails only because GitHub cancelled jobs it never
+found a runner for, as it does when its
+macOS capacity runs short, the workflow reruns that attempt's failed jobs, a
+bounded number of times; a job that ran and failed leaves the pull request to a
+person ([`script/lost-runners`](script/lost-runners)). Its log says when it
+requested a rerun, when one is running, and when one was requested but has not
+started.
 
 The workflow opens that pull request with a fine-grained personal access token
 in the `HOMEBREW_RELEASE_PR_TOKEN` secret; the workflow says why its own token

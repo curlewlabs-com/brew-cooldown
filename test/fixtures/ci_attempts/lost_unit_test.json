@@ -1,0 +1,41 @@
+{
+  "verdict_job": "conclusion",
+  "verdict_check": 146829651006,
+  "jobs": [
+    {
+      "conclusion": "success",
+      "id": 146811396201,
+      "name": "baseline",
+      "runner_id": 1000043280,
+      "steps": 5
+    },
+    {
+      "conclusion": "failure",
+      "id": 146829651006,
+      "name": "conclusion",
+      "runner_id": 1000043313,
+      "steps": 3
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 146811396836,
+      "name": "unit-test",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    }
+  ]
+}
