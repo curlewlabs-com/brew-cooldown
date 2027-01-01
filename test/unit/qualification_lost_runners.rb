@@ -10,6 +10,8 @@ require "open3"
 #
 # The fixtures are real attempts of this repository's Qualify runs, retrieved
 # on 2027-01-01 and reduced by the same jq as script/merge-homebrew-release.
+# Each verdict_check is the attempt's own qualified job, the newest qualified
+# check on its head until a later attempt replaced it.
 project = File.expand_path("../..", __dir__)
 script = File.join(project, "script/qualification-lost-runners")
 fixtures = File.join(project, "test/fixtures/qualify_attempts")
@@ -75,6 +77,21 @@ started = JSON.parse(JSON.generate(lost))
 started["jobs"].find { |job| job["name"] == "probes" }.merge!("runner_id" => 1, "steps" => 2)
 rerun, = judge(script, JSON.generate(started))
 raise "A track that reached a runner was rerun as lost" if rerun
+
+# A manual Qualify dispatch, or another pull request on the same commit,
+# writes its own qualified check on the head. A failure that is not this
+# attempt's says nothing about this attempt's tracks, so it reruns nothing,
+# and neither does input that names no failure at all.
+elsewhere = JSON.parse(JSON.generate(lost))
+elsewhere["verdict_check"] += 1
+rerun, reason = judge(script, JSON.generate(elsewhere))
+raise "An attempt was rerun on another run's failed qualified check" if rerun
+raise "The refusal did not say whose check failed: #{reason}" unless reason.include?("not the qualified job")
+
+unnamed = JSON.parse(JSON.generate(lost))
+unnamed.delete("verdict_check")
+rerun, = judge(script, JSON.generate(unnamed))
+raise "An attempt was rerun with no failed check named" if rerun
 
 # A passing attempt has nothing to rerun, and neither has one whose only
 # failure is qualified itself.

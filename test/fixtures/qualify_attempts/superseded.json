@@ -1,13 +1,16 @@
 {
+  "verdict_check": 157907353322,
   "jobs": [
     {
       "conclusion": "success",
+      "id": 157893079998,
       "name": "brewfile",
       "runner_id": 1000054146,
       "steps": 6
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080213,
       "name": "cask",
       "runner_id": 0,
       "steps": 0,
@@ -20,6 +23,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079944,
       "name": "cask-failure",
       "runner_id": 0,
       "steps": 0,
@@ -36,6 +40,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080109,
       "name": "cask-interruption",
       "runner_id": 0,
       "steps": 0,
@@ -48,6 +53,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080451,
       "name": "command-links",
       "runner_id": 0,
       "steps": 0,
@@ -64,6 +70,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079930,
       "name": "commands",
       "runner_id": 0,
       "steps": 0,
@@ -80,6 +87,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079855,
       "name": "conflict-check",
       "runner_id": 0,
       "steps": 0,
@@ -96,6 +104,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079946,
       "name": "execution-recovery",
       "runner_id": 0,
       "steps": 0,
@@ -112,6 +121,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079824,
       "name": "historical",
       "runner_id": 0,
       "steps": 0,
@@ -128,6 +138,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079813,
       "name": "hooks",
       "runner_id": 0,
       "steps": 0,
@@ -144,6 +155,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079844,
       "name": "info-absent",
       "runner_id": 0,
       "steps": 0,
@@ -160,6 +172,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080100,
       "name": "info-installed",
       "runner_id": 0,
       "steps": 0,
@@ -176,6 +189,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079841,
       "name": "interpreter",
       "runner_id": 0,
       "steps": 0,
@@ -192,6 +206,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893120032,
       "name": "interruption",
       "runner_id": 0,
       "steps": 0,
@@ -204,6 +219,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080016,
       "name": "moved-alias",
       "runner_id": 0,
       "steps": 0,
@@ -216,6 +232,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079922,
       "name": "probes",
       "runner_id": 0,
       "steps": 0,
@@ -232,18 +249,14 @@
     },
     {
       "conclusion": "failure",
+      "id": 157907353322,
       "name": "qualified",
       "runner_id": 1000054166,
-      "steps": 3,
-      "annotations": [
-        {
-          "annotation_level": "failure",
-          "message": "Process completed with exit code 1."
-        }
-      ]
+      "steps": 3
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079907,
       "name": "runtime-scope",
       "runner_id": 0,
       "steps": 0,
@@ -260,6 +273,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079763,
       "name": "shared-consumer",
       "runner_id": 0,
       "steps": 0,
@@ -276,6 +290,7 @@
     },
     {
       "conclusion": "cancelled",
+      "id": 157893079891,
       "name": "sibling-link",
       "runner_id": 0,
       "steps": 0,
@@ -292,12 +307,14 @@
     },
     {
       "conclusion": "success",
+      "id": 157892997920,
       "name": "tracks",
       "runner_id": 1000054136,
       "steps": 5
     },
     {
       "conclusion": "cancelled",
+      "id": 157893080175,
       "name": "trusted-taps",
       "runner_id": 0,
       "steps": 0,
