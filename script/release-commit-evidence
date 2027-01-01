@@ -7,11 +7,12 @@ set -eu
 # repos/OWNER/REPO/actions/workflows/ci.yml/runs?head_sha=SHA and
 # GET repos/OWNER/REPO/actions/runs?head_sha=SHA&event=dynamic), each with at
 # least id, path, event, head_branch, status, conclusion, run_attempt,
-# head_sha, created_at, html_url and actor.login. A run that lacks one the
+# head_sha, created_at, html_url, run_number and actor.login. A run that lacks one the
 # verdict picks or names runs by refuses the whole input: a run this script
 # cannot place could be the newest, or a failure. Prints one line:
 #
-#   release CI_URL CODEQL_URL   CI and CodeQL passed on the commit itself
+#   release CI_URL CODEQL_URL   CI passed and CodeQL's analysis run succeeded
+#                               on the commit itself
 #   dispatch                    no CI run on it
 #   rerun RUN_ID                the CI run this workflow dispatched on it failed
 #   wait REASON                 a run on it has not finished
@@ -28,9 +29,14 @@ set -eu
 # dispatches it. CodeQL's default setup runs on every push to main. The newest
 # run of each is its verdict, as a person would read the commit's checks, and
 # a CodeQL run that finished anything but success settles it before anything
-# is dispatched, rerun or waited for. Runs created in the same second are
-# ordered by id, which GitHub assigns in the order it creates them, since a
-# listing comes newest first and a stable sort alone would keep the older last. A dispatch by this workflow is a run the
+# is dispatched, rerun or waited for. Runs of one workflow created in the same
+# second are ordered by run_number, which GitHub increments per workflow, since
+# a listing comes newest first and a stable sort alone would keep the older
+# last.
+#
+# CodeQL's evidence on the commit is that its analysis run succeeded, as for a
+# release cut by hand: GitHub reports the code scanning check named CodeQL on
+# pull requests, not on a push to main. A dispatch by this workflow is a run the
 # job token created: its actor, which a later rerun by someone else does not
 # change, as it changes the triggering actor.
 #
@@ -46,9 +52,9 @@ verdict=$(jq -r '
   .commit as $commit
   | def newest($path; $events):
       [.runs[] | select(.head_sha == $commit and .head_branch == "main" and .path == $path
-        and (.event | IN($events[])))] | sort_by(.created_at, .id) | last;
+        and (.event | IN($events[])))] | sort_by(.created_at, .run_number) | last;
   def placeable:
-    ([.id, .run_attempt] | all(type == "number"))
+    ([.id, .run_attempt, .run_number] | all(type == "number"))
     and ([.head_sha, .head_branch, .path, .event, .status, .created_at, .html_url] | all(type == "string"));
   def dispatched: .event == "workflow_dispatch" and .actor.login == "github-actions[bot]";
   def pending($run; $what):

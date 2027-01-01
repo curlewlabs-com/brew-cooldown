@@ -143,12 +143,15 @@ verdict = judge(script, evidence(commit, recorded + [failed]))
 raise "Failed CI on the commit did not refuse: #{verdict}" unless
   verdict.start_with?("refuse ") && verdict.include?("failure")
 
-# Two runs created in the same second are ordered by id, GitHub's creation
-# order. The listing comes newest first, so ordering by time alone would keep
-# the older, cancelled run as the verdict after the newer one passed.
+# Two runs of one workflow created in the same second are ordered by
+# run_number, which GitHub documents as incrementing per workflow; a run's id
+# is documented only as unique. The listing comes newest first, so ordering by
+# time alone would keep the older, cancelled run as the verdict after the newer
+# one passed. The newer run here has the lower id, so an order by id fails too.
 same_second = ci["created_at"]
 older_cancelled = bot_dispatch(ci, "conclusion" => "cancelled", "created_at" => same_second)
-newer_passed = bot_dispatch(ci, "id" => ci["id"] + 1, "created_at" => same_second)
+newer_passed = bot_dispatch(ci, "id" => ci["id"] - 1, "run_number" => ci["run_number"] + 1,
+                                "created_at" => same_second)
 verdict = judge(script, evidence(commit, [newer_passed, older_cancelled] + no_ci))
 raise "The older of two same-second runs was taken as the verdict: #{verdict}" unless
   verdict == released(newer_passed, codeql)
@@ -157,7 +160,7 @@ raise "The older of two same-second runs was taken as the verdict: #{verdict}" u
 # could be the newest or a failure, so it refuses rather than being skipped:
 # skipped, a CI run with no path reads as no CI and is dispatched for, and a
 # failed CodeQL run with none leaves an older success in charge.
-%w[path head_branch created_at id run_attempt html_url].each do |field|
+%w[path head_branch created_at id run_attempt run_number html_url].each do |field|
   unplaceable = ci.except(field)
   verdict = judge(script, evidence(commit, no_ci + [unplaceable]))
   raise "A CI run with no #{field} did not refuse: #{verdict}" unless verdict.start_with?("refuse ")

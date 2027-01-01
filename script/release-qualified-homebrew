@@ -9,7 +9,7 @@ set -eu
 # proposal's qualification still stands for the merge, but its CI and CodeQL
 # do not, so this dispatches CI on the merge, which its push does not start,
 # reruns that run if GitHub never gave its jobs a runner, and releases once CI
-# and CodeQL pass there. Any other release is left for a person, a push to
+# passes there and CodeQL's analysis run on it succeeds. Any other release is left for a person, a push to
 # main after the merge included, and so is a tag with no release, to whoever
 # pushed it. The Homebrew release workflow runs this with its job token in
 # GH_TOKEN after its merge pass.
@@ -281,7 +281,7 @@ if [ "$same_tree" = false ]; then
   # A renamed file differs under both its names, as qualification-reads read
   # them.
   differing=$(sort -u "$work/beyond_head" | jq -R -s -r 'split("\n") | map(select(. != "") | "`\(.)`") | join(", ")')
-  verification="- [CI]($main_ci) and [CodeQL]($main_codeql) on the released commit.
+  verification="- [CI]($main_ci) passed, and the [CodeQL analysis run]($main_codeql) succeeded, on the released commit.
 - [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit's tree differs from that head's only in $differing, which no Qualify run reads ([\`script/qualification-reads\`](https://github.com/$repository/blob/$main/script/qualification-reads))."
 else
   verification="- [CI](${ci#success }), [CodeQL](${codeql#success }) and [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit has the same tree, and main held nothing the head lacked."
