@@ -1,0 +1,321 @@
+{
+  "verdict_check": 159643918220,
+  "jobs": [
+    {
+      "conclusion": "cancelled",
+      "id": 159604919144,
+      "name": "brewfile",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "success",
+      "id": 159604918951,
+      "name": "cask",
+      "runner_id": 1000057407,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 159604918964,
+      "name": "cask-failure",
+      "runner_id": 1000057352,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 159604918981,
+      "name": "cask-interruption",
+      "runner_id": 1000057378,
+      "steps": 6
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604918982,
+      "name": "command-links",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604918993,
+      "name": "commands",
+      "runner_id": 1000057343,
+      "steps": 6
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604919013,
+      "name": "conflict-check",
+      "runner_id": 1000057410,
+      "steps": 6
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604919015,
+      "name": "execution-recovery",
+      "runner_id": 1000057377,
+      "steps": 6
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604918903,
+      "name": "historical",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604919005,
+      "name": "hooks",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604918920,
+      "name": "info-absent",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604919043,
+      "name": "info-installed",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604918893,
+      "name": "interpreter",
+      "runner_id": 1000057393,
+      "steps": 6
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604919095,
+      "name": "interruption",
+      "runner_id": 1000057384,
+      "steps": 6
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604918977,
+      "name": "moved-alias",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604919022,
+      "name": "probes",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "failure",
+      "id": 159643918220,
+      "name": "qualified",
+      "runner_id": 1000057451,
+      "steps": 3
+    },
+    {
+      "conclusion": "cancelled",
+      "id": 159604918961,
+      "name": "runtime-scope",
+      "runner_id": 0,
+      "steps": 0,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "The job was not acquired by Runner of type hosted even after multiple attempts"
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604918908,
+      "name": "shared-consumer",
+      "runner_id": 1000057346,
+      "steps": 6
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604919099,
+      "name": "sibling-link",
+      "runner_id": 1000057391,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 159604822089,
+      "name": "tracks",
+      "runner_id": 1000057340,
+      "steps": 5
+    },
+    {
+      "conclusion": "failure",
+      "id": 159604919269,
+      "name": "trusted-taps",
+      "runner_id": 1000057399,
+      "steps": 6
+    }
+  ]
+}

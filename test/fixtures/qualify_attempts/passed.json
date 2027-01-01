@@ -1,0 +1,159 @@
+{
+  "verdict_check": 164330634205,
+  "jobs": [
+    {
+      "conclusion": "success",
+      "id": 164330169383,
+      "name": "brewfile",
+      "runner_id": 1000063179,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330168775,
+      "name": "cask",
+      "runner_id": 1000063185,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169319,
+      "name": "cask-failure",
+      "runner_id": 1000063194,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169022,
+      "name": "cask-interruption",
+      "runner_id": 1000063211,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169055,
+      "name": "command-links",
+      "runner_id": 1000063207,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169262,
+      "name": "commands",
+      "runner_id": 1000063214,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330215943,
+      "name": "conflict-check",
+      "runner_id": 1000063184,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330167801,
+      "name": "execution-recovery",
+      "runner_id": 1000063181,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330212445,
+      "name": "historical",
+      "runner_id": 1000063197,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330167567,
+      "name": "hooks",
+      "runner_id": 1000063192,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330168611,
+      "name": "info-absent",
+      "runner_id": 1000063206,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330168906,
+      "name": "info-installed",
+      "runner_id": 1000063215,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330221106,
+      "name": "interpreter",
+      "runner_id": 1000063180,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169034,
+      "name": "interruption",
+      "runner_id": 1000063191,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330212715,
+      "name": "moved-alias",
+      "runner_id": 1000063209,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330167540,
+      "name": "probes",
+      "runner_id": 1000064066,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330634205,
+      "name": "qualified",
+      "runner_id": 1000064067,
+      "steps": 3
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169248,
+      "name": "runtime-scope",
+      "runner_id": 1000063182,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330211574,
+      "name": "shared-consumer",
+      "runner_id": 1000063193,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330224102,
+      "name": "sibling-link",
+      "runner_id": 1000063204,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "id": 164330220459,
+      "name": "tracks",
+      "runner_id": 1000063175,
+      "steps": 5
+    },
+    {
+      "conclusion": "success",
+      "id": 164330169980,
+      "name": "trusted-taps",
+      "runner_id": 1000063213,
+      "steps": 6
+    }
+  ]
+}

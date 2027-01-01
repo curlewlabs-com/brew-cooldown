@@ -98,7 +98,13 @@ qualified, the qualification still stands when `main`'s changes touch only
 files no Qualify run reads, which
 [`script/qualification-reads`](script/qualification-reads) defines; otherwise
 the workflow closes the pull request and proposes the release again from
-`main`.
+`main`. When a Qualify attempt fails only because GitHub cancelled tracks it
+never found a runner for, as it does when its macOS capacity runs short, the
+workflow reruns that attempt's failed jobs, a bounded number of times; a track
+that ran and failed leaves the pull request to a person
+([`script/qualification-lost-runners`](script/qualification-lost-runners)). Its
+log says when it requested a rerun, when one is running, and when one was
+requested but has not started.
 
 The workflow opens that pull request with a fine-grained personal access token
 in the `HOMEBREW_RELEASE_PR_TOKEN` secret; the workflow says why its own token

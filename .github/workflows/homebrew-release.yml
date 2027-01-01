@@ -46,7 +46,13 @@ jobs:
     permissions:
       contents: write # push proposal branches, merge qualified ones, release them
       pull-requests: write # merge and close proposals
-      actions: read # find the Qualify runs on a proposal's head
+      # The rerun of the failed jobs of a proposal's Qualify run whose every
+      # failed track GitHub never gave a runner (script/merge-homebrew-release)
+      # is the only call made with write here. It also permits cancelling,
+      # deleting and dispatching runs, disabling workflows, deleting artifacts
+      # and caches, and approving a fork's pending run, and nothing here does
+      # any of those.
+      actions: write # find the Qualify runs on a proposal's head, rerun lost tracks
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
