@@ -143,6 +143,33 @@ verdict = judge(script, evidence(commit, recorded + [failed]))
 raise "Failed CI on the commit did not refuse: #{verdict}" unless
   verdict.start_with?("refuse ") && verdict.include?("failure")
 
+# Two runs created in the same second are ordered by id, GitHub's creation
+# order. The listing comes newest first, so ordering by time alone would keep
+# the older, cancelled run as the verdict after the newer one passed.
+same_second = ci["created_at"]
+older_cancelled = bot_dispatch(ci, "conclusion" => "cancelled", "created_at" => same_second)
+newer_passed = bot_dispatch(ci, "id" => ci["id"] + 1, "created_at" => same_second)
+verdict = judge(script, evidence(commit, [newer_passed, older_cancelled] + no_ci))
+raise "The older of two same-second runs was taken as the verdict: #{verdict}" unless
+  verdict == released(newer_passed, codeql)
+
+# A run the verdict cannot place, missing a field it picks or names runs by,
+# could be the newest or a failure, so it refuses rather than being skipped:
+# skipped, a CI run with no path reads as no CI and is dispatched for, and a
+# failed CodeQL run with none leaves an older success in charge.
+%w[path head_branch created_at id run_attempt html_url].each do |field|
+  unplaceable = ci.except(field)
+  verdict = judge(script, evidence(commit, no_ci + [unplaceable]))
+  raise "A CI run with no #{field} did not refuse: #{verdict}" unless verdict.start_with?("refuse ")
+end
+codeql_unplaceable = codeql.merge("conclusion" => "failure").except("path")
+older_codeql = codeql.merge("id" => codeql["id"] - 1, "created_at" => "2026-01-01T00:00:00Z")
+verdict = judge(script, evidence(commit, no_ci + [ci, older_codeql, codeql_unplaceable]))
+raise "A failed CodeQL run with no path was skipped: #{verdict}" unless verdict.start_with?("refuse ")
+
+verdict = judge(script, evidence(commit, "not a list"))
+raise "Runs that are not a list did not refuse: #{verdict}" unless verdict.start_with?("refuse ")
+
 # CodeQL must have passed on the commit too.
 verdict = judge(script, evidence(commit, without(recorded, codeql)))
 raise "A commit with no CodeQL run was released: #{verdict}" unless verdict.start_with?("wait ")
