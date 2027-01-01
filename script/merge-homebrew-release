@@ -108,10 +108,11 @@ EOF
   fi
   # GitHub refuses a rerun for reasons of its own - a run past its rerun
   # window, its attempt limit, a disabled workflow - with its answer in the log
-  # above this line. Nothing records the refusal, so each later pass asks again
-  # until a person acts.
+  # above this line, and a request can also fail after GitHub accepted it.
+  # Nothing records the failure: the next pass finds the rerun running if
+  # GitHub took it, and otherwise asks again until a person acts.
   if ! gh api --method POST "repos/$repository/actions/runs/$run_id/rerun-failed-jobs" >/dev/null; then
-    echo "#$number: GitHub refused to rerun the failed jobs of Qualify run $run_id attempt $attempt, lost for $lost; leaving it for a person, and the next pass asks again"
+    echo "#$number: the request to rerun the failed jobs of Qualify run $run_id attempt $attempt, lost for $lost, failed: GitHub refused it or its answer was lost; leaving it for a person, and the next pass reads the run again"
     return
   fi
   # What GitHub did with the request, read back at once. A rerun that is not
@@ -123,7 +124,7 @@ EOF
   if [ "$after_attempt" -gt "$attempt" ]; then
     echo "#$number: rerun requested: attempt $attempt of Qualify run $run_id lost its runners for $lost; attempt $after_attempt is $after_status"
   else
-    echo "#$number: rerun of Qualify run $run_id requested for $lost, and read back at once GitHub still reports attempt $attempt $after_status: requested but not started"
+    echo "#$number: rerun of Qualify run $run_id requested for $lost; read back at once, GitHub still reports attempt $attempt $after_status, so it is requested but not started as far as this pass can see, and the next pass reads it again"
   fi
 }
 
@@ -207,11 +208,12 @@ EOF
     "" | completed)
       echo "#$number: qualification still running"
       ;;
-    queued | in_progress)
+    queued | in_progress | pending)
       echo "#$number: qualification running: Qualify run $run_id attempt $attempt is $status"
       ;;
     *)
-      # Queued is where GitHub puts a run it accepted and will start; any other
+      # Queued is where GitHub puts a run it accepted and will start, and
+      # pending one that waits its turn in the concurrency group; any other
       # state short of completed is one a rerun this job requested may stop in.
       if [ "$attempt" -gt 1 ]; then
         echo "#$number: rerun requested but not started: Qualify run $run_id attempt $attempt is $status"
