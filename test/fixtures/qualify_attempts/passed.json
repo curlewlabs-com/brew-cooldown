@@ -1,0 +1,136 @@
+{
+  "jobs": [
+    {
+      "conclusion": "success",
+      "name": "brewfile",
+      "runner_id": 1000063179,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "cask",
+      "runner_id": 1000063185,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "cask-failure",
+      "runner_id": 1000063194,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "cask-interruption",
+      "runner_id": 1000063211,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "command-links",
+      "runner_id": 1000063207,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "commands",
+      "runner_id": 1000063214,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "conflict-check",
+      "runner_id": 1000063184,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "execution-recovery",
+      "runner_id": 1000063181,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "historical",
+      "runner_id": 1000063197,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "hooks",
+      "runner_id": 1000063192,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "info-absent",
+      "runner_id": 1000063206,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "info-installed",
+      "runner_id": 1000063215,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "interpreter",
+      "runner_id": 1000063180,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "interruption",
+      "runner_id": 1000063191,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "moved-alias",
+      "runner_id": 1000063209,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "probes",
+      "runner_id": 1000064066,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "qualified",
+      "runner_id": 1000064067,
+      "steps": 3
+    },
+    {
+      "conclusion": "success",
+      "name": "runtime-scope",
+      "runner_id": 1000063182,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "shared-consumer",
+      "runner_id": 1000063193,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "sibling-link",
+      "runner_id": 1000063204,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "tracks",
+      "runner_id": 1000063175,
+      "steps": 5
+    },
+    {
+      "conclusion": "success",
+      "name": "trusted-taps",
+      "runner_id": 1000063213,
+      "steps": 6
+    }
+  ]
+}

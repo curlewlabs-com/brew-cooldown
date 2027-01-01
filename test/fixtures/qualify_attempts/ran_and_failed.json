@@ -1,0 +1,152 @@
+{
+  "jobs": [
+    {
+      "conclusion": "failure",
+      "name": "brewfile",
+      "runner_id": 1000057159,
+      "steps": 6,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "Process completed with exit code 1."
+        },
+        {
+          "annotation_level": "notice",
+          "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+        }
+      ]
+    },
+    {
+      "conclusion": "success",
+      "name": "cask",
+      "runner_id": 1000055758,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "cask-failure",
+      "runner_id": 1000055478,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "cask-interruption",
+      "runner_id": 1000054185,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "command-links",
+      "runner_id": 1000056638,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "commands",
+      "runner_id": 1000054209,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "conflict-check",
+      "runner_id": 1000054217,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "execution-recovery",
+      "runner_id": 1000056465,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "historical",
+      "runner_id": 1000054420,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "hooks",
+      "runner_id": 1000055037,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "info-absent",
+      "runner_id": 1000054194,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "info-installed",
+      "runner_id": 1000055430,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "interpreter",
+      "runner_id": 1000056409,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "interruption",
+      "runner_id": 1000054188,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "moved-alias",
+      "runner_id": 1000056408,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "probes",
+      "runner_id": 1000056467,
+      "steps": 6
+    },
+    {
+      "conclusion": "failure",
+      "name": "qualified",
+      "runner_id": 1000057165,
+      "steps": 3,
+      "annotations": [
+        {
+          "annotation_level": "failure",
+          "message": "Process completed with exit code 1."
+        }
+      ]
+    },
+    {
+      "conclusion": "success",
+      "name": "runtime-scope",
+      "runner_id": 1000055033,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "shared-consumer",
+      "runner_id": 1000054198,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "sibling-link",
+      "runner_id": 1000055032,
+      "steps": 6
+    },
+    {
+      "conclusion": "success",
+      "name": "tracks",
+      "runner_id": 1000054169,
+      "steps": 5
+    },
+    {
+      "conclusion": "success",
+      "name": "trusted-taps",
+      "runner_id": 1000054969,
+      "steps": 6
+    }
+  ]
+}

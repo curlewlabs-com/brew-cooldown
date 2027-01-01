@@ -6,8 +6,11 @@ set -eu
 # run on its head is the evidence CONTRIBUTING.md asks for, so that exact change
 # needs no one to press the button. Anything else leaves the merge to a person:
 # a draft, a branch that changes more than the constant or names another commit,
-# or a qualification that did not pass. A proposal that main has since changed
-# under, in a file qualification reads, is closed so that it is proposed again.
+# or a qualification that did not pass. A qualification that failed only
+# because GitHub never gave some tracks a runner has not yet reached a verdict,
+# so its failed jobs are rerun instead, a bounded number of times. A proposal
+# that main has since changed under, in a file qualification reads, is closed
+# so that it is proposed again.
 # The Homebrew release workflow runs this with its job token in GH_TOKEN, before
 # it proposes a newer release.
 
@@ -22,6 +25,72 @@ qualified_at() {
   gh api -H "Accept: application/vnd.github.raw" "repos/$repository/contents/$constant?ref=$1" \
     >"$work/qualified_homebrew.rb"
   ruby -r "$work/qualified_homebrew.rb" -e 'print BrewCooldown::QUALIFIED_HOMEBREW_COMMIT'
+}
+
+# GitHub cancels a macOS job it cannot find a runner for once it has queued a
+# while, often several tracks of one attempt, and a rerun of the failed jobs
+# then passes. That rerun needs no one, so this pass requests it, but only for
+# an attempt whose every failed track was lost that way
+# (script/qualification-lost-runners): a track that ran and failed is a verdict
+# for a person. The bound covers the longest streak of lost attempts a
+# qualification here has met, and caps what a lasting outage costs.
+last_attempt=8
+
+# Reads $work/run.json, the proposal's own newest Qualify run, for $number.
+rerun_lost_runners() {
+  if [ ! -s "$work/run.json" ]; then
+    echo "#$number: qualification concluded failure on $head; leaving it for a person"
+    return
+  fi
+  read -r run_id attempt conclusion <<EOF
+$(jq -r '"\(.id) \(.run_attempt) \(.conclusion)"' "$work/run.json")
+EOF
+  # Where a rerun this job requested would wait if GitHub holds it for
+  # approval, as it holds the runs of a pull request the job token opens.
+  if [ "$conclusion" = action_required ]; then
+    echo "#$number: Qualify run $run_id attempt $attempt was requested but has not started; it waits for approval by someone with write access, so it is left for a person"
+    return
+  fi
+  if [ "$conclusion" != failure ]; then
+    echo "#$number: qualification concluded failure on $head, and Qualify run $run_id attempt $attempt $conclusion; leaving it for a person"
+    return
+  fi
+
+  # Each job reduced to what the decision reads; a failed one with its check
+  # run's annotations, where GitHub says why it cancelled a job in the queue.
+  gh api --paginate "repos/$repository/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
+    --jq '.jobs[] | {id, name, conclusion, runner_id, steps: (.steps | length)}' >"$work/jobs"
+  : >"$work/attempt"
+  while read -r job <&4; do
+    case $(printf '%s' "$job" | jq -r .conclusion) in
+    success | skipped) printf '%s\n' "$job" >>"$work/attempt" ;;
+    *)
+      gh api "repos/$repository/check-runs/$(printf '%s' "$job" | jq .id)/annotations" |
+        jq -c --argjson job "$job" '$job + {annotations: [.[] | {annotation_level, message}]}' >>"$work/attempt"
+      ;;
+    esac
+  done 4<"$work/jobs"
+  jq -s '{jobs: map(del(.id))}' "$work/attempt" >"$work/attempt.json"
+  if ! lost=$(script/qualification-lost-runners <"$work/attempt.json"); then
+    echo "#$number: qualification concluded failure on $head ($lost); leaving it for a person"
+    return
+  fi
+  if [ "$attempt" -ge "$last_attempt" ]; then
+    echo "#$number: Qualify run $run_id attempt $attempt lost its runners for $lost, and $last_attempt is the last attempt this workflow requests; gave up, leaving it for a person"
+    return
+  fi
+
+  gh api --method POST "repos/$repository/actions/runs/$run_id/rerun-failed-jobs" >/dev/null
+  # What GitHub did with the request, read back at once, so a rerun it did
+  # not start shows as that and not as a rerun in progress.
+  read -r after_attempt after_status <<EOF
+$(gh api "repos/$repository/actions/runs/$run_id" --jq '"\(.run_attempt) \(.status)"')
+EOF
+  if [ "$after_attempt" -gt "$attempt" ]; then
+    echo "#$number: rerun requested: attempt $attempt of Qualify run $run_id lost its runners for $lost; attempt $after_attempt is $after_status"
+  else
+    echo "#$number: rerun of Qualify run $run_id requested, but GitHub still reports attempt $attempt $after_status: requested but not started"
+  fi
 }
 
 # Proposals live on this repository's branches, which a fork's are not.
@@ -92,9 +161,30 @@ while read -r number branch head draft <&3; do
 
   gh api "repos/$repository/actions/workflows/qualify.yml/runs?head_sha=$head" >"$work/runs.json"
   runs=$(jq .total_count "$work/runs.json")
+  # The run a rerun acts on, below: the newest one this repository's pull
+  # request started. A fork's pull request can carry the same head, and no run
+  # of a fork's is ever rerun here.
+  jq -c --arg repository "$repository" '[.workflow_runs[] |
+    select(.event == "pull_request" and .head_repository.full_name == $repository)] |
+    sort_by(.created_at) | last // empty' "$work/runs.json" >"$work/run.json"
   running=$(jq '[.workflow_runs[] | select(.status != "completed")] | length' "$work/runs.json")
   if [ "$running" != 0 ]; then
-    echo "#$number: qualification still running"
+    read -r run_id attempt status <<EOF
+$(jq -r '"\(.id) \(.run_attempt) \(.status)"' "$work/run.json")
+EOF
+    case $status in
+    "" | completed)
+      echo "#$number: qualification still running"
+      ;;
+    queued | in_progress)
+      echo "#$number: qualification running: Qualify run $run_id attempt $attempt is $status"
+      ;;
+    *)
+      # Queued is where GitHub puts a run it accepted and will start; any other
+      # state short of completed is one a rerun this job requested may stop in.
+      echo "#$number: Qualify run $run_id attempt $attempt was requested but has not started; GitHub reports it $status"
+      ;;
+    esac
     continue
   fi
   verdict=$(gh api "repos/$repository/commits/$head/check-runs?check_name=qualified" \
@@ -115,6 +205,9 @@ while read -r number branch head draft <&3; do
     ;;
   pending)
     echo "#$number: qualification still running"
+    ;;
+  failure)
+    rerun_lost_runners
     ;;
   success)
     # CLEAN also covers conflicts and the required checks; GitHub computes it

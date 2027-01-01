@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+# Decide whether a failed Qualify attempt failed only because GitHub never gave
+# its tracks a runner. Standard input is {"jobs": [...]}: the attempt's jobs
+# from GET repos/OWNER/REPO/actions/runs/RUN/attempts/ATTEMPT/jobs, each
+# reduced to its name, conclusion, runner_id and step count, with the failed
+# ones carrying their check run's annotations. Exits 0 and prints the lost
+# tracks when every track that did not pass was lost that way; otherwise
+# prints why and exits 1. script/merge-homebrew-release reruns an attempt's
+# failed jobs only on exit 0, so a track that ran and failed is never rerun,
+# and input that yields no verdict refuses.
+
+# A lost job is one GitHub cancelled in the queue: no runner, no steps, and
+# GitHub's own failure annotation saying so. A job cancelled for any other
+# reason, by a person or by a newer run of the concurrency group, carries no
+# such annotation. The test is the annotation's wording, so if GitHub changes
+# it, nothing reads as lost and the attempt is left for a person.
+# `qualified` only reports the tracks' result, so it fails whenever one is
+# lost and says nothing of its own.
+verdict=$(jq -r '
+  def lost:
+    .conclusion == "cancelled" and (.runner_id // 0) == 0 and (.steps // 0) == 0
+    and any(.annotations[]?; .annotation_level == "failure"
+      and (.message | startswith("The job was not acquired by Runner of type hosted")));
+  [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and .name != "qualified")] as $failed
+  | if ($failed | length) == 0 then "refuse no track failed"
+    elif all($failed[]; lost) then "lost \([$failed[].name] | join(" "))"
+    else "refuse tracks that did not lose their runner: \([$failed[] | select(lost | not) | "\(.name) (\(.conclusion))"] | join(" "))"
+    end
+') || verdict=
+case $verdict in
+"lost "*)
+  printf '%s\n' "${verdict#lost }"
+  ;;
+"refuse "*)
+  printf '%s\n' "${verdict#refuse }"
+  exit 1
+  ;;
+*)
+  echo "the attempt's jobs could not be read"
+  exit 1
+  ;;
+esac
