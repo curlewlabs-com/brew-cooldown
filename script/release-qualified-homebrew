@@ -298,7 +298,7 @@ EOF
 # again, once each with no retry, and the release goes out only on the same
 # verdict, which names each run's attempt: a run or an attempt started on the
 # merge meanwhile is the newest, and the next pass judges it. This comes before
-# the tag check and main's read, so nothing that can wait stands between those
+# main's read and the tag check, so nothing that can wait stands between those
 # and the release.
 if [ "$same_tree" = false ]; then
   if ! again=$(judge_merge read_once); then
@@ -311,23 +311,14 @@ if [ "$same_tree" = false ]; then
   fi
 fi
 
-# Creating the release creates its tag on the commit, in one call, so this
-# never leaves a tag without its release. git ls-remote --exit-code exits 2
-# when nothing matches; any other failure fails the step.
-listed=0
-git ls-remote --exit-code --tags origin "refs/tags/$next" >/dev/null || listed=$?
-case $listed in
-0)
-  echo "$next already exists; leaving the release to whoever pushed it"
-  exit 0
-  ;;
-2) ;;
-*) exit "$listed" ;;
-esac
-# main is read last, once, with no retry, since a push is what moves it: a
-# push after the merge and before its release is left for a person, as the
-# pass's first read of main would have left it. What lands in the seconds
-# between this read and the release is not covered.
+# main is read again, once, with no retry: a push after the merge that this
+# read sees is left for a person, as the pass's first read of main would have
+# left it. It comes before the tag check, not after, because the last two
+# windows do not cost the same: main moving after this read still leaves a
+# release of a commit whose runs were all checked, while a tag pushed after
+# the tag check would take the release onto a commit nobody verified, with
+# notes naming another. The worse outcome gets the last read, as it had before
+# this pass could release a merge.
 if [ "$same_tree" = false ]; then
   unchanged=0
   main_unchanged || unchanged=$?
@@ -343,6 +334,20 @@ if [ "$same_tree" = false ]; then
     ;;
   esac
 fi
+# Creating the release creates its tag on the commit, in one call, so this
+# never leaves a tag without its release, and this is the last read before it.
+# git ls-remote --exit-code exits 2 when nothing matches; any other failure
+# fails the step.
+listed=0
+git ls-remote --exit-code --tags origin "refs/tags/$next" >/dev/null || listed=$?
+case $listed in
+0)
+  echo "$next already exists; leaving the release to whoever pushed it"
+  exit 0
+  ;;
+2) ;;
+*) exit "$listed" ;;
+esac
 gh release create "$next" --target "$main" --title "$next - Homebrew $homebrew_tag qualification" \
   --notes-file "$work/notes.md"
 echo "Released $next for Homebrew $homebrew_tag on $main"

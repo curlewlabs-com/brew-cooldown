@@ -160,15 +160,15 @@ merge itself and CodeQL's analysis run on it succeeds, the evidence a release
 cut by hand rests on: it dispatches CI there, which its own push does not start,
 and reruns the failed jobs of that run when GitHub never gave them a runner, the
 same bounded rerun a proposal's runs get. Just before it publishes such a
-release, it reads the runs on the merge and `main` again, and releases only if
-neither changed. The notes name the runs on each commit and the files the two
-trees differ in. Every other release takes the steps below by hand: a
-qualification beside a change in what runs, one whose merge brought in changes a
-Qualify run reads, one a person merged over changes `main` had gained, one whose
-CI run on the merge failed in any other way or whose CodeQL analysis run there
-failed, one where a push reached `main` after the merge and before its release,
-and any minor or major release. A tag pushed without its release is left to
-whoever pushed it.
+release, it reads the runs on the merge and then `main` again, and releases only
+if neither changed; the check that the tag is free comes last. The notes name
+the runs on each commit and the files the two trees differ in. Every other
+release takes the steps below by hand: a qualification beside a change in what
+runs, one whose merge brought in changes a Qualify run reads, one a person
+merged over changes `main` had gained, one whose CI run on the merge failed in
+any other way or whose CodeQL analysis run there failed, one where its last read
+of `main` before the release found a push after the merge, and any minor or
+major release. A tag pushed without its release is left to whoever pushed it.
 
 1. Pick a `main` commit whose CI and CodeQL runs passed, and the Qualify run
    that passed on that tree, or on a tree that differs from it only in files
