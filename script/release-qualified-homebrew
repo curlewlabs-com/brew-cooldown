@@ -4,8 +4,14 @@ set -eu
 # Release a newly qualified Homebrew commit. CONTRIBUTING.md says one always
 # earns a patch release, and when the merge of its proposal is main's head and
 # the only change in what runs since the newest tag, cutting that release
-# decides nothing. Any other release is left for a person, and so is a tag with
-# no release, to whoever pushed it. The Homebrew release workflow runs this with
+# decides nothing. When this workflow's own merge brought in changes main had
+# gained under the proposal, and no Qualify run reads any of them, the
+# proposal's qualification still stands for the merge, but its CI and CodeQL do
+# not, so this dispatches CI on the merge, which its push does not start, reruns
+# that run if GitHub never gave its jobs a runner, and releases once CI passes
+# there and CodeQL's analysis run on it succeeds. Any other release is left for
+# a person, a push to main after the merge included, and so is a tag with no
+# release, to whoever pushed it. The Homebrew release workflow runs this with
 # its job token in GH_TOKEN after its merge pass.
 #
 # The next tag is checked for just before the release is created, so a person
@@ -18,6 +24,11 @@ cd "$project_directory"
 constant=lib/brew_cooldown/qualified_homebrew.rb
 repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 work=$(mktemp -d)
+
+# shellcheck source=script/read-gh.sh
+. script/read-gh.sh
+# shellcheck source=script/rerun-lost-runners.sh
+. script/rerun-lost-runners.sh
 
 # Read the constant at a ref the way the executor does, by loading the file.
 qualified_at() {
@@ -62,10 +73,13 @@ fi
 # the merge itself, pushed by the job token, starts none of its own. Those
 # runs tested the pull request merged into main as it was then; when main
 # held nothing the head lacked, that is the head's tree, and the merge commit
-# has it too.
+# has it too. The record moved since the tag, so a main that is not a
+# proposal's merge is one a push moved past the merge before its release, or
+# one where a person moved the record: a hand-off, said in words of its own.
+past_merge="main ($main) is not the merge of a Homebrew release proposal, though the record moved since $tag: main moved past the merge before its release, or a person moved the record; leaving the release for a person"
 gh api "repos/$repository/commits/$main" >"$work/commit.json"
 if [ "$(jq '.parents | length' "$work/commit.json")" != 2 ]; then
-  echo "main ($main) is not the merge of a proposal; leaving the release for a person"
+  echo "$past_merge"
   exit 0
 fi
 base=$(jq -r '.parents[0].sha' "$work/commit.json")
@@ -76,21 +90,48 @@ proposal=$(jq -r --arg main "$main" --arg head "$head" '
     and (.head.ref | startswith("homebrew/")) and .head.repo.full_name == .base.repo.full_name)]
   | first | if . == null then "" else "\(.number) \(.head.ref)" end' "$work/pulls.json")
 if [ -z "$proposal" ]; then
-  echo "main ($main) is not the merge of a Homebrew release proposal; leaving the release for a person"
+  echo "$past_merge"
   exit 0
 fi
 number=${proposal%% *}
 homebrew_tag=${proposal#* homebrew/}
 relation=$(gh api "repos/$repository/compare/$base...$head" --jq .status)
-if [ "$relation" != ahead ]; then
-  echo "#$number: main had changes its head lacked, so its runs did not test the merged tree; leaving the release for a person"
-  exit 0
-fi
 head_tree=$(gh api "repos/$repository/commits/$head" --jq .commit.tree.sha)
-if [ "$head_tree" != "$(jq -r .commit.tree.sha "$work/commit.json")" ]; then
-  echo "#$number: the merge's tree is not its head's; leaving the release for a person"
-  exit 0
+if [ "$relation" = ahead ] && [ "$head_tree" = "$(jq -r .commit.tree.sha "$work/commit.json")" ]; then
+  same_tree=true
+else
+  # main held changes the head lacked, the files of this comparison. The
+  # proposal's Qualify verdict still covers the merge when no Qualify run reads
+  # any of them, as the merge pass decided when it merged; its CI and CodeQL
+  # cover only the head, so those must run on the merge itself, below. Only a
+  # merge this workflow's token made starts no CI of its own, and only that
+  # one is dispatched for; a person's merge starts CI by its push, where a
+  # dispatch would join CI's concurrency group and cancel that run.
+  merged_by=$(read_gh "proposal" api "repos/$repository/pulls/$number" --jq .merged_by.login)
+  if [ "$merged_by" != "github-actions[bot]" ]; then
+    echo "#$number: merged by $merged_by, not this workflow, and the merge's tree is not its head's; leaving the release for a person"
+    exit 0
+  fi
+  read_gh "comparison beyond the head" api "repos/$repository/compare/$head...$main" >"$work/beyond_head.json"
+  if [ "$(jq -r .status "$work/beyond_head.json")" != ahead ]; then
+    echo "#$number: the merge ($main) does not contain its head; leaving the release for a person"
+    exit 0
+  fi
+  # Listed to a file first, so a jq failure stops here rather than reaching
+  # qualification-reads as a list with nothing in it.
+  jq -r '.files[] | .filename, (.previous_filename // empty)' "$work/beyond_head.json" >"$work/beyond_head"
+  script/qualification-reads <"$work/beyond_head" >"$work/read"
+  # The comparison lists at most 300 files; a longer list may hide one.
+  if [ -s "$work/read" ] || [ "$(jq '.files | length' "$work/beyond_head.json")" -ge 300 ]; then
+    echo "#$number: main had changes its head lacked in what qualification reads, so its runs did not test the merged tree; leaving the release for a person"
+    exit 0
+  fi
+  same_tree=false
 fi
+# These checks belong to the proposal, which is merged and closed, and nothing
+# in this workflow runs them again, so they are read once; the runs on the
+# merge, which this workflow itself dispatches and reruns, are read again
+# before the release.
 ci=$(check_on_head conclusion github-actions)
 codeql=$(check_on_head CodeQL github-advanced-security)
 qualify=$(check_on_head qualified github-actions)
@@ -131,6 +172,111 @@ if [ -n "$drafted" ]; then
   exit 0
 fi
 
+# Whether main is still at the commit this pass releases, for the dispatch
+# and rerun_lost_runners: 0 when it is, 1 when it moved, 2 when it could not
+# be read.
+main_unchanged() {
+  main_now=$(gh api "repos/$repository/commits/main" --jq .sha) || return 2
+  [ "$main_now" = "$main" ]
+}
+
+# A read of GitHub once, with no retry, for the checks just before the release,
+# where a retry's wait would widen the gap the check exists to close. It takes
+# read_gh's arguments and drops the label.
+read_once() {
+  shift
+  gh "$@"
+}
+
+# The verdict of script/release-commit-evidence on the CI runs on the merge and
+# CodeQL's default setup, which runs on every push to main, read with $1
+# (read_gh or read_once). A run lost from these listings is a read that fails,
+# not a commit with no CI.
+judge_merge() {
+  # Each step returns on failure itself: the function also runs as an if's
+  # condition, where set -e stops nothing.
+  "$1" "CI runs" api "repos/$repository/actions/workflows/ci.yml/runs?head_sha=$main&per_page=100" >"$work/ci_runs.json" ||
+    return
+  "$1" "CodeQL runs" api "repos/$repository/actions/runs?head_sha=$main&event=dynamic&per_page=100" >"$work/codeql_runs.json" ||
+    return
+  jq -n --arg commit "$main" --slurpfile ci "$work/ci_runs.json" \
+    --slurpfile codeql "$work/codeql_runs.json" \
+    '{commit: $commit, ci: $ci[0], codeql: $codeql[0]}' | script/release-commit-evidence
+}
+
+if [ "$same_tree" = false ]; then
+  # A CI run a person starts on the merge after these listings is not seen,
+  # and the dispatch or the rerun below joins CI's concurrency group and
+  # cancels it. After a dispatch, this workflow's run is the newest and counts;
+  # after a rerun, the person's cancelled run stays the newest, and the release
+  # is left for a person, who starts CI again.
+  evidence=$(judge_merge read_gh)
+  case $evidence in
+  "release "*)
+    read -r _ main_ci main_codeql <<EOF
+$evidence
+EOF
+    ;;
+  dispatch)
+    # main is read again last, once: a push since the read above has CI of its
+    # own coming, which a dispatch would cancel in CI's concurrency group, and
+    # main past the merge is a hand-off. What lands in the seconds between this
+    # read and the dispatch is not covered, and the read-back below says so.
+    unchanged=0
+    main_unchanged || unchanged=$?
+    if [ "$unchanged" != 0 ]; then
+      echo "#$number: main moved from the merge $main, or could not be read, before CI was dispatched; the next pass reads main again"
+      exit 0
+    fi
+    # Dispatch takes a branch, not a commit, so the run reports the commit it
+    # tested, and only a run on the merge counts for it. A run on the merge is
+    # in the listing above on the next pass, so it is dispatched for once; a run
+    # that landed on a newer head means main moved past the merge, which the
+    # next pass leaves for a person. A request GitHub took whose answer was lost
+    # fails this pass, and a later pass that does not yet list its run
+    # dispatches again; the second run then cancels the first in CI's
+    # concurrency group, and both are this workflow's runs on this commit, so
+    # the newest, still running, is the one that counts. API versions before
+    # 2026-03-10 answer without the run's id.
+    dispatched=$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" \
+      "repos/$repository/actions/workflows/ci.yml/dispatches" -f ref=main --jq .workflow_run_id)
+    dispatched_on=$(read_gh "dispatched CI run" api "repos/$repository/actions/runs/$dispatched" --jq .head_sha)
+    if [ "$dispatched_on" = "$main" ]; then
+      echo "#$number: dispatched CI run $dispatched on the merge $main, which its proposal's runs did not test; the release waits for it"
+    else
+      echo "#$number: dispatched CI run $dispatched for the merge $main, but main moved to $dispatched_on first, so the run does not count for it; leaving the release for a person"
+    fi
+    exit 0
+    ;;
+  "rerun "*)
+    ci_run=${evidence#rerun }
+    jq -c --argjson id "$ci_run" '.workflow_runs[] | select(.id == $id)' "$work/ci_runs.json" >"$work/ci_run.json"
+    read_gh "conclusion checks" api "repos/$repository/commits/$main/check-runs?check_name=conclusion" >"$work/ci_checks.json"
+    rerun_lost_runners CI "$main" "$work/ci_run.json" "$work/ci_checks.json" conclusion main main_unchanged
+    exit 0
+    ;;
+  "wait "*)
+    echo "#$number: the release of $main waits: ${evidence#wait }"
+    exit 0
+    ;;
+  *)
+    echo "#$number: ${evidence#refuse }; leaving the release for a person"
+    exit 0
+    ;;
+  esac
+fi
+
+# Each run is named with the commit it ran on.
+if [ "$same_tree" = false ]; then
+  # A renamed file differs under both its names, as qualification-reads read
+  # them.
+  differing=$(sort -u "$work/beyond_head" | jq -R -s -r 'split("\n") | map(select(. != "") | "`\(.)`") | join(", ")')
+  verification="- [CI]($main_ci) passed, and the [CodeQL analysis run]($main_codeql) succeeded, on the released commit.
+- [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit's tree differs from that head's only in $differing, which no Qualify run reads ([\`script/qualification-reads\`](https://github.com/$repository/blob/$main/script/qualification-reads))."
+else
+  verification="- [CI](${ci#success }), [CodeQL](${codeql#success }) and [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit has the same tree, and main held nothing the head lacked."
+fi
+
 cat >"$work/notes.md" <<EOF
 ## Highlights
 
@@ -143,14 +289,55 @@ Homebrew $homebrew_tag at \`$commit\` is the qualified Homebrew version and comm
 ## Verification
 
 - Released commit \`$main\`, the merge of #$number.
-- [CI](${ci#success }), [CodeQL](${codeql#success }) and [Qualify](${qualify#success }) on the pull request's head \`$head\`. The released commit has the same tree, and main held nothing the head lacked.
+$verification
 
 [Compare $tag to $next](https://github.com/$repository/compare/$tag...$next)
 EOF
 
+# The merge is released on runs read earlier in this pass, so those are read
+# again, once each with no retry, and the release goes out only on the same
+# verdict, which names each run's attempt: a run or an attempt started on the
+# merge meanwhile is the newest, and the next pass judges it. This comes before
+# main's read and the tag check, so nothing that can wait stands between those
+# and the release.
+if [ "$same_tree" = false ]; then
+  if ! again=$(judge_merge read_once); then
+    echo "#$number: could not read the CI and CodeQL runs on $main again before releasing it; no release this pass, and the next pass reads them again"
+    exit 0
+  fi
+  if [ "$again" != "$evidence" ]; then
+    echo "#$number: the CI or CodeQL runs on the merge $main changed while this pass read them ($again); the next pass reads them again"
+    exit 0
+  fi
+fi
+
+# main is read again, once, with no retry: a push after the merge that this
+# read sees is left for a person, as the pass's first read of main would have
+# left it. It comes before the tag check, not after, because the last two
+# windows do not cost the same: main moving after this read still leaves a
+# release of a commit whose runs were all checked, while a tag pushed after
+# the tag check would take the release onto a commit nobody verified, with
+# notes naming another. The worse outcome gets the last read, as it had before
+# this pass could release a merge.
+if [ "$same_tree" = false ]; then
+  unchanged=0
+  main_unchanged || unchanged=$?
+  case $unchanged in
+  0) ;;
+  1)
+    echo "main moved past the merge of #$number, $main, before its release; leaving the release for a person"
+    exit 0
+    ;;
+  *)
+    echo "#$number: could not read main again before releasing $main; no release this pass, and the next pass reads main again"
+    exit 0
+    ;;
+  esac
+fi
 # Creating the release creates its tag on the commit, in one call, so this
-# never leaves a tag without its release. git ls-remote --exit-code exits 2
-# when nothing matches; any other failure fails the step.
+# never leaves a tag without its release, and this is the last read before it.
+# git ls-remote --exit-code exits 2 when nothing matches; any other failure
+# fails the step.
 listed=0
 git ls-remote --exit-code --tags origin "refs/tags/$next" >/dev/null || listed=$?
 case $listed in
