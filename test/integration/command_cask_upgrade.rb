@@ -9,8 +9,13 @@ abort "Run only in an expendable VM with historical Codex installed" unless ENV[
 before_cask = BrewCooldown::Executor::CaskRetained.new("codex").cask
 raise "Fixture cask must be unpinned" if before_cask.pinned?
 
+# Brewfile scope takes the cask's whole installed runtime dependency closure
+# (docs/command-planning.md), so a dependency of a dependency is upgraded too.
 before_cask.depends_on.formula.each do |name|
-  raise "Cask-only fixture needs current formula dependency: #{name}" if Formulary.factory(name).outdated?
+  formula = Formulary.factory(name)
+  [formula, *formula.runtime_formula_dependencies].each do |dependency|
+    raise "Cask-only fixture needs current formula dependency: #{dependency.name}" if dependency.outdated?
+  end
 end
 before_version = Version.new(before_cask.version.to_s)
 launcher = File.expand_path("../../bin/brew-cooldown", __dir__)

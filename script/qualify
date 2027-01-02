@@ -52,10 +52,16 @@ experiment() {
 }
 
 # Fixture packages the experiments expect already installed come from
-# ordinary Homebrew, as they would on a provisioned machine.
+# ordinary Homebrew, as they would on a provisioned machine. That means
+# today's packages: HOMEBREW_NO_AUTO_UPDATE also stops Homebrew refreshing
+# the API data it has cached, and a VM image's cache can name a dependency
+# release since superseded by one that has cleared its cooldown, which the
+# command under test would then upgrade beside the fixture.
+# HOMEBREW_FORCE_API_AUTO_UPDATE refreshes that data and leaves the checkout
+# under test where it is.
 provision() {
   echo "==> brew $*"
-  "$brew" "$@"
+  HOMEBREW_FORCE_API_AUTO_UPDATE=1 "$brew" "$@"
 }
 
 # The cask installer experiments were recorded in developer mode
