@@ -171,9 +171,14 @@ of `main` before the release found a push after the merge, and any minor or
 major release. A tag pushed without its release is left to whoever pushed it.
 
 1. Pick a `main` commit whose CI and CodeQL runs passed, and the Qualify run
-   that passed on that tree, or on a tree that differs from it only in files
-   [`script/qualification-reads`](script/qualification-reads) shows no Qualify
-   run reads.
+   that passed on that tree, or on a tree that differs from it only in files no
+   Qualify run reads. Compare the two trees directly, with every renamed file
+   under both its names, and the check prints nothing:
+
+   ```sh
+   git diff --name-only --no-renames <tested commit> <commit> | script/qualification-reads
+   ```
+
 2. Tag it and push the tag:
 
    ```sh

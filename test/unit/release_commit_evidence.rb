@@ -173,10 +173,23 @@ raise "The older of two same-second runs was taken as the verdict: #{verdict}" u
   verdict = judge(script, evidence(commit, no_ci + [unplaceable]))
   raise "A CI run with no #{field} did not refuse: #{verdict}" unless verdict.start_with?("refuse ")
 end
-codeql_unplaceable = codeql.merge("conclusion" => "failure").except("path")
-older_codeql = codeql.merge("id" => codeql["id"] - 1, "created_at" => "2026-01-01T00:00:00Z")
-verdict = judge(script, evidence(commit, no_ci + [ci, older_codeql, codeql_unplaceable]))
-raise "A failed CodeQL run with no path was skipped: #{verdict}" unless verdict.start_with?("refuse ")
+# The failed CodeQL run stays in GitHub's CodeQL listing, where it came from,
+# beside an older success that would release on its own.
+older_codeql = codeql.merge("id" => codeql["id"] - 1, "run_number" => codeql["run_number"] - 1,
+                            "created_at" => "2026-01-01T00:00:00Z")
+codeql_failed_newer = codeql.merge("conclusion" => "failure")
+with_codeql = lambda do |codeql_runs|
+  { "commit" => commit, "ci" => listing(without(recorded, codeql)), "codeql" => listing(codeql_runs) }
+end
+raise "The older CodeQL success alone did not release" unless
+  judge(script, with_codeql.call([older_codeql])) == released(ci, older_codeql)
+
+verdict = judge(script, with_codeql.call([older_codeql, codeql_failed_newer]))
+raise "A newer failed CodeQL run did not refuse: #{verdict}" unless verdict.start_with?("refuse CodeQL run ")
+
+verdict = judge(script, with_codeql.call([older_codeql, codeql_failed_newer.except("path")]))
+raise "A failed CodeQL run with no path was skipped: #{verdict}" unless
+  verdict == "refuse a listed run on #{commit} lacks a field its verdict reads"
 
 # Only a listing that holds every run it counts is evidence. Each case below
 # is one whose visible runs would otherwise decide: release on the recorded
