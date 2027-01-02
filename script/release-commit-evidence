@@ -3,11 +3,15 @@ set -eu
 
 # Decide what the release of a proposal's merge, main's head, still needs when
 # its tree is not the one the proposal's runs tested. Standard input is
-# {"commit": SHA, "runs": [...]}: the merge and the CI and CodeQL runs on it (GET
+# {"commit": SHA, "ci": LISTING, "codeql": LISTING}: the merge, and GitHub's
+# listings of the CI and CodeQL runs on it, as GET
 # repos/OWNER/REPO/actions/workflows/ci.yml/runs?head_sha=SHA and
-# GET repos/OWNER/REPO/actions/runs?head_sha=SHA&event=dynamic), each with at
-# least id, path, event, head_branch, status, conclusion, run_attempt,
-# head_sha, created_at, html_url, run_number and actor.login. A run that lacks one the
+# GET repos/OWNER/REPO/actions/runs?head_sha=SHA&event=dynamic return them.
+# Only a listing that holds every run it counts is evidence: a run a page leaves
+# out could be the one the verdict turns on, and a body with no list is not a
+# commit with no runs, which would be dispatched for. Each run has at least id,
+# path, event, head_branch, status, conclusion, run_attempt, head_sha,
+# created_at, html_url, run_number and actor.login. A run that lacks one the
 # verdict picks or names runs by refuses the whole input: a run this script
 # cannot place could be the newest, or a failure. Prints one line:
 #
@@ -56,6 +60,7 @@ verdict=$(jq -r '
   def placeable:
     ([.id, .run_attempt, .run_number] | all(type == "number"))
     and ([.head_sha, .head_branch, .path, .event, .status, .created_at, .html_url] | all(type == "string"));
+  def complete: (.workflow_runs | type) == "array" and (.workflow_runs | length) == .total_count;
   def dispatched: .event == "workflow_dispatch" and .actor.login == "github-actions[bot]";
   def pending($run; $what):
     "\($what) run \($run.id) attempt \($run.run_attempt) on \($commit)" as $named
@@ -64,23 +69,27 @@ verdict=$(jq -r '
       else "wait \($named) has not started; GitHub reports it \($run.status)"
       end;
   if ($commit | type) != "string" then "refuse the input names no commit"
-  elif (.runs | type) != "array" then "refuse the input lists no runs"
-  elif any(.runs[]; placeable | not) then "refuse a listed run on \($commit) lacks a field its verdict reads"
+  elif .ci | complete | not then "refuse the listing of CI runs on \($commit) is incomplete"
+  elif .codeql | complete | not then "refuse the listing of CodeQL runs on \($commit) is incomplete"
   else
-    newest(".github/workflows/ci.yml"; ["push", "workflow_dispatch"]) as $ci
-    | newest("dynamic/github-code-scanning/codeql"; ["dynamic"]) as $codeql
-    | if $codeql != null and $codeql.status == "completed" and $codeql.conclusion != "success"
-      then "refuse CodeQL run \($codeql.id) on \($commit) concluded \($codeql.conclusion)"
-      elif $ci != null and $ci.status == "completed" and $ci.conclusion != "success" then
-        if $ci.conclusion == "failure" and ($ci | dispatched) then "rerun \($ci.id)"
-        else "refuse CI run \($ci.id) on \($commit) concluded \($ci.conclusion)"
-        end
-      elif $ci == null then "dispatch"
-      elif $ci.status != "completed" then
-        pending($ci; if $ci | dispatched then "CI, dispatched by an earlier pass," else "CI" end)
-      elif $codeql == null then "wait no CodeQL run on \($commit) yet"
-      elif $codeql.status != "completed" then pending($codeql; "CodeQL")
-      else "release \($ci.html_url)/attempts/\($ci.run_attempt) \($codeql.html_url)/attempts/\($codeql.run_attempt)"
+    {runs: (.ci.workflow_runs + .codeql.workflow_runs)}
+    | if any(.runs[]; placeable | not) then "refuse a listed run on \($commit) lacks a field its verdict reads"
+      else
+        newest(".github/workflows/ci.yml"; ["push", "workflow_dispatch"]) as $ci
+        | newest("dynamic/github-code-scanning/codeql"; ["dynamic"]) as $codeql
+        | if $codeql != null and $codeql.status == "completed" and $codeql.conclusion != "success"
+          then "refuse CodeQL run \($codeql.id) on \($commit) concluded \($codeql.conclusion)"
+          elif $ci != null and $ci.status == "completed" and $ci.conclusion != "success" then
+            if $ci.conclusion == "failure" and ($ci | dispatched) then "rerun \($ci.id)"
+            else "refuse CI run \($ci.id) on \($commit) concluded \($ci.conclusion)"
+            end
+          elif $ci == null then "dispatch"
+          elif $ci.status != "completed" then
+            pending($ci; if $ci | dispatched then "CI, dispatched by an earlier pass," else "CI" end)
+          elif $codeql == null then "wait no CodeQL run on \($commit) yet"
+          elif $codeql.status != "completed" then pending($codeql; "CodeQL")
+          else "release \($ci.html_url)/attempts/\($ci.run_attempt) \($codeql.html_url)/attempts/\($codeql.run_attempt)"
+          end
       end
   end
 ') || verdict=

@@ -39,8 +39,16 @@ def bot_dispatch(run, changes = {})
   run.merge("event" => "workflow_dispatch", "actor" => { "login" => "github-actions[bot]" }).merge(changes)
 end
 
+def listing(runs)
+  { "total_count" => runs.length, "workflow_runs" => runs }
+end
+
+# The input as script/release-qualified-homebrew builds it, from GitHub's
+# listing of CI runs and its listing of CodeQL runs on the commit, each whole.
 def evidence(commit, runs)
-  { "commit" => commit, "runs" => runs }
+  codeql_path = "dynamic/github-code-scanning/codeql"
+  { "commit" => commit, "ci" => listing(runs.reject { |run| run["path"] == codeql_path }),
+    "codeql" => listing(runs.select { |run| run["path"] == codeql_path }) }
 end
 
 def released(ci_run, codeql_run)
@@ -170,8 +178,26 @@ older_codeql = codeql.merge("id" => codeql["id"] - 1, "created_at" => "2026-01-0
 verdict = judge(script, evidence(commit, no_ci + [ci, older_codeql, codeql_unplaceable]))
 raise "A failed CodeQL run with no path was skipped: #{verdict}" unless verdict.start_with?("refuse ")
 
-verdict = judge(script, evidence(commit, "not a list"))
-raise "Runs that are not a list did not refuse: #{verdict}" unless verdict.start_with?("refuse ")
+# Only a listing that holds every run it counts is evidence. Each case below
+# is one whose visible runs would otherwise decide: release on the recorded
+# runs, dispatch with no CI run visible, or rerun a failed dispatch. A body
+# with no list is not a commit with no runs, and a run a page leaves out could
+# be the newer one the verdict turns on.
+[["release", recorded], ["dispatch", no_ci], ["rerun", no_ci + [dispatched_failed]]].each do |decides, runs|
+  whole = evidence(commit, runs)
+  %w[ci codeql].each do |which|
+    name = which == "ci" ? "CI" : "CodeQL"
+    no_list = whole.merge(which => { "total_count" => 0 })
+    not_a_list = whole.merge(which => { "total_count" => 1, "workflow_runs" => "not a list" })
+    short = whole.merge(which => whole[which].merge("total_count" => whole[which]["total_count"] + 1))
+    [["no list", no_list], ["a list that is not one", not_a_list], ["a short page", short]].each do |what, input|
+      verdict = judge(script, input)
+      raise "A #{name} listing with #{what} did not refuse where the runs would #{decides}: #{verdict}" unless
+        verdict == "refuse the listing of #{name} runs on #{commit} is incomplete"
+    end
+  end
+  raise "The whole listings no longer #{decides}" unless judge(script, whole).start_with?(decides)
+end
 
 # CodeQL must have passed on the commit too.
 verdict = judge(script, evidence(commit, without(recorded, codeql)))

@@ -6,13 +6,13 @@ set -eu
 # the only change in what runs since the newest tag, cutting that release
 # decides nothing. When this workflow's own merge brought in changes main had
 # gained under the proposal, and no Qualify run reads any of them, the
-# proposal's qualification still stands for the merge, but its CI and CodeQL
-# do not, so this dispatches CI on the merge, which its push does not start,
-# reruns that run if GitHub never gave its jobs a runner, and releases once CI
-# passes there and CodeQL's analysis run on it succeeds. Any other release is left for a person, a push to
-# main after the merge included, and so is a tag with no release, to whoever
-# pushed it. The Homebrew release workflow runs this with its job token in
-# GH_TOKEN after its merge pass.
+# proposal's qualification still stands for the merge, but its CI and CodeQL do
+# not, so this dispatches CI on the merge, which its push does not start, reruns
+# that run if GitHub never gave its jobs a runner, and releases once CI passes
+# there and CodeQL's analysis run on it succeeds. Any other release is left for
+# a person, a push to main after the merge included, and so is a tag with no
+# release, to whoever pushed it. The Homebrew release workflow runs this with
+# its job token in GH_TOKEN after its merge pass.
 #
 # The next tag is checked for just before the release is created, so a person
 # who pushes that same tag in the instant between the two is not stopped. They
@@ -199,19 +199,9 @@ judge_merge() {
     return
   "$1" "CodeQL runs" api "repos/$repository/actions/runs?head_sha=$main&event=dynamic&per_page=100" >"$work/codeql_runs.json" ||
     return
-  # Only a listing that holds every run it counts is evidence: a run a page
-  # leaves out could be the one the verdict turns on, and a body with no list
-  # is not a commit with no runs, which would be dispatched for.
-  for listing in "CI:ci_runs" "CodeQL:codeql_runs"; do
-    if ! jq -e '(.workflow_runs | type) == "array" and (.workflow_runs | length) == .total_count' \
-      "$work/${listing#*:}.json" >/dev/null; then
-      echo "refuse the listing of ${listing%%:*} runs on $main is incomplete"
-      return
-    fi
-  done
   jq -n --arg commit "$main" --slurpfile ci "$work/ci_runs.json" \
     --slurpfile codeql "$work/codeql_runs.json" \
-    '{commit: $commit, runs: ($ci[0].workflow_runs + $codeql[0].workflow_runs)}' | script/release-commit-evidence
+    '{commit: $commit, ci: $ci[0], codeql: $codeql[0]}' | script/release-commit-evidence
 }
 
 if [ "$same_tree" = false ]; then
